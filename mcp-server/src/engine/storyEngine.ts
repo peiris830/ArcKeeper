@@ -1,0 +1,700 @@
+import { DEFAULT_SLASH_COMMANDS } from './defaultCommands.js';
+import {
+  calcD20Modifier,
+  createId,
+  formatModifier,
+  getAffinityLabel,
+  type AbilityItem,
+  type CharacterRelation,
+  type CodexCategory,
+  type CodexEntry,
+  type EpisodeRecord,
+  type FactionReputation,
+  type InventoryItem,
+  type SaveSnapshot,
+  type SaveSnapshotAbilityInput,
+  type SaveSnapshotInventoryInput,
+  type Story,
+  type WorldMemory,
+} from '../types.js';
+
+const VALID_CODEX_CATEGORIES: CodexCategory[] = [
+  'Lore',
+  'Clue',
+  'Technique',
+  'Location',
+  'Artifact',
+  'Rule',
+];
+
+function normalizeCodexCategory(raw: string): CodexCategory {
+  const match = VALID_CODEX_CATEGORIES.find(
+    (cat) => cat.toLowerCase() === raw.trim().toLowerCase()
+  );
+  return match ?? 'Lore';
+}
+
+function clamp(n: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, Math.round(n)));
+}
+
+function normalizeAbility(input: SaveSnapshotAbilityInput, existing?: AbilityItem): AbilityItem {
+  if (typeof input === 'string') {
+    return {
+      id: existing?.id ?? createId('ab'),
+      name: input.trim(),
+      tier: existing?.tier ?? 'Skill',
+      description: existing?.description ?? 'Acquired in play.',
+      cost: existing?.cost,
+    };
+  }
+  return {
+    id: existing?.id ?? createId('ab'),
+    name: input.name.trim(),
+    tier: input.tier ?? existing?.tier ?? 'Skill',
+    description: input.description ?? existing?.description ?? '',
+    cost: input.cost ?? existing?.cost,
+  };
+}
+
+function normalizeInventory(
+  input: SaveSnapshotInventoryInput,
+  existing?: InventoryItem
+): InventoryItem {
+  if (typeof input === 'string') {
+    return {
+      id: existing?.id ?? createId('inv'),
+      name: input.trim(),
+      quantity: existing?.quantity ?? 1,
+      category: existing?.category ?? 'Item',
+      description: existing?.description ?? '',
+      equipped: existing?.equipped ?? false,
+    };
+  }
+  return {
+    id: existing?.id ?? createId('inv'),
+    name: input.name.trim(),
+    quantity: input.quantity ?? existing?.quantity ?? 1,
+    category: input.category ?? existing?.category ?? 'Item',
+    description: input.description ?? existing?.description ?? '',
+    equipped: input.equipped ?? existing?.equipped ?? false,
+  };
+}
+
+export interface CreateStoryInput {
+  title: string;
+  genre: string;
+  tone?: string;
+  visualStyle?: string;
+  premise: string;
+  powerSystem: string;
+  openingIntro: string;
+  outputLanguage?: string;
+  narrativePov?: string;
+  responseLength?: string;
+  customSystemRules?: string;
+  bgmPreset?: string;
+  sceneTitle?: string;
+  location?: string;
+  threatLevel?: string;
+  protagonist: {
+    name: string;
+    title?: string;
+    level?: number;
+    appearance?: string;
+    stats?: Record<string, number>;
+    hp?: number;
+    maxHp?: number;
+    energyLabel?: string;
+    energyValue?: string;
+    mood?: string;
+    timeOfDay?: string;
+    weather?: string;
+    abilities?: SaveSnapshotAbilityInput[];
+    passiveTraits?: string[];
+    inventory?: SaveSnapshotInventoryInput[];
+  };
+  characters?: {
+    name: string;
+    role: string;
+    faction?: string;
+    affinity?: number;
+    status?: string;
+    notes?: string;
+    archetype?: string;
+    speechStyle?: string;
+    secret?: string;
+    memories?: string[];
+  }[];
+  factions?: {
+    name: string;
+    reputation?: number;
+    stance?: string;
+    notes?: string;
+  }[];
+  codex?: {
+    category?: string;
+    title: string;
+    summary: string;
+    keywords?: string[];
+    pinned?: boolean;
+  }[];
+  worldMemories?: {
+    title: string;
+    choice: string;
+    consequence: string;
+  }[];
+  episodeOneSummary?: string;
+  episodeOneCliffhanger?: string;
+  episodeOneActiveThreads?: string[];
+}
+
+/**
+ * Builds a 100% web-app-compatible Story (plus optional Episode 1 record)
+ * directly from an MCP `create_story` call.
+ */
+export function buildNewStoryFromInput(input: CreateStoryInput): {
+  story: Story;
+  initialEpisode?: EpisodeRecord;
+} {
+  const now = new Date().toISOString();
+  const storyId = createId('story');
+  const maxHp = input.protagonist.maxHp ?? input.protagonist.hp ?? 100;
+  const hp = input.protagonist.hp ?? maxHp;
+
+  const defaultStats: Record<string, number> = {
+    STR: 12,
+    DEX: 12,
+    CON: 12,
+    INT: 14,
+    WIS: 12,
+    CHA: 13,
+    LCK: 12,
+  };
+
+  const story: Story = {
+    id: storyId,
+    blueprint: {
+      title: input.title.trim(),
+      genre: input.genre.trim(),
+      tone:
+        input.tone?.trim() ||
+        'Cinematic, bright light-novel pacing with vivid character chemistry and high-stakes turns',
+      visualStyle:
+        input.visualStyle?.trim() ||
+        'Bright, luminous Japanese light-novel & theatrical anime film aesthetic, crisp daylight palette, clean cel-shaded linework, expressive anime eyes.',
+      premise: input.premise.trim(),
+      powerSystem: input.powerSystem.trim(),
+      openingIntro: input.openingIntro.trim(),
+      outputLanguage: input.outputLanguage?.trim() || 'English',
+      narrativePov: input.narrativePov?.trim() || '2nd Person ("You")',
+      responseLength:
+        input.responseLength?.trim() || 'Balanced Light Novel (3–5 vivid paragraphs + dialogue)',
+      customSystemRules: input.customSystemRules?.trim(),
+      bgmPreset: input.bgmPreset?.trim() || 'white-void',
+    },
+    currentEpisode: 1,
+    sceneTitle: input.sceneTitle?.trim() || `Episode 1: ${input.title.trim()}`,
+    location: input.location?.trim() || 'Starting Crossroads',
+    threatLevel: input.threatLevel?.trim() || 'Calm',
+    protagonist: {
+      name: input.protagonist.name.trim(),
+      title: input.protagonist.title?.trim() || 'Protagonist',
+      level: Math.max(1, input.protagonist.level ?? 1),
+      appearance: input.protagonist.appearance?.trim(),
+      stats:
+        input.protagonist.stats && Object.keys(input.protagonist.stats).length > 0
+          ? input.protagonist.stats
+          : defaultStats,
+      abilities: (input.protagonist.abilities ?? []).map((a) => normalizeAbility(a)),
+      passiveTraits: input.protagonist.passiveTraits ?? [],
+      hud: {
+        hp,
+        maxHp,
+        energyLabel: input.protagonist.energyLabel?.trim() || 'Mana',
+        energyValue: input.protagonist.energyValue?.trim() || '100 / 100',
+        mood: input.protagonist.mood?.trim() || 'Expectant',
+        timeOfDay: input.protagonist.timeOfDay?.trim() || 'Morning',
+        weather: input.protagonist.weather?.trim() || 'Clear Sky',
+      },
+      inventory: (input.protagonist.inventory ?? []).map((i) => normalizeInventory(i)),
+    },
+    characters: (input.characters ?? []).map((c) => ({
+      id: createId('char'),
+      name: c.name.trim(),
+      role: c.role.trim(),
+      faction: c.faction?.trim() || 'Unaffiliated',
+      affinity: clamp(c.affinity ?? 0, -100, 100),
+      status: c.status?.trim() || 'Active',
+      notes: c.notes?.trim() || '',
+      archetype: c.archetype?.trim(),
+      speechStyle: c.speechStyle?.trim(),
+      secret: c.secret?.trim(),
+      memories: c.memories ?? [],
+    })),
+    factions: (input.factions ?? []).map((f) => ({
+      id: createId('fac'),
+      name: f.name.trim(),
+      reputation: clamp(f.reputation ?? 0, -100, 100),
+      stance: f.stance?.trim() || 'Neutral',
+      notes: f.notes?.trim() || '',
+    })),
+    codex: (input.codex ?? []).map((c) => ({
+      id: createId('codex'),
+      category: normalizeCodexCategory(c.category ?? 'Lore'),
+      title: c.title.trim(),
+      summary: c.summary.trim(),
+      keywords: c.keywords ?? [],
+      pinned: c.pinned ?? true,
+    })),
+    worldMemories: (input.worldMemories ?? []).map((m) => ({
+      id: createId('mem'),
+      title: m.title.trim(),
+      choice: m.choice.trim(),
+      consequence: m.consequence.trim(),
+      episode: 1,
+      pinned: true,
+    })),
+    slashCommands: DEFAULT_SLASH_COMMANDS.map((cmd) => ({ ...cmd })),
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  let initialEpisode: EpisodeRecord | undefined;
+  if (input.episodeOneSummary || input.episodeOneCliffhanger) {
+    initialEpisode = {
+      id: createId('ep'),
+      episodeNumber: 1,
+      title: story.sceneTitle.replace(/^Episode\s+\d+:\s*/i, '') || 'Opening Episode',
+      summary: input.episodeOneSummary?.trim() || input.premise.trim(),
+      keyChoices: [],
+      cliffhanger: input.episodeOneCliffhanger?.trim() || '',
+      activeThreads: input.episodeOneActiveThreads ?? [],
+      savedExcerpts: [],
+      bgmMood: story.blueprint.bgmPreset,
+      createdAt: now,
+      updatedAt: now,
+    };
+  }
+
+  return { story, initialEpisode };
+}
+
+export function applySaveSnapshot(
+  currentStory: Story,
+  currentEpisodes: EpisodeRecord[],
+  snapshot: SaveSnapshot
+): { updatedStory: Story; upsertedEpisode: EpisodeRecord; summaryLines: string[] } {
+  const now = new Date().toISOString();
+  const summaryLines: string[] = [];
+
+  // Abilities
+  const existingAbilityMap = new Map(
+    currentStory.protagonist.abilities.map((a) => [a.name.toLowerCase(), a])
+  );
+  const nextAbilities: AbilityItem[] =
+    snapshot.abilities.length > 0
+      ? snapshot.abilities.map((raw) => {
+          const name = typeof raw === 'string' ? raw.trim() : raw.name.trim();
+          const prev = existingAbilityMap.get(name.toLowerCase());
+          if (!prev) summaryLines.push(`+ Ability: ${name}`);
+          return normalizeAbility(raw, prev);
+        })
+      : currentStory.protagonist.abilities;
+
+  // Inventory
+  const existingInvMap = new Map(
+    currentStory.protagonist.inventory.map((i) => [i.name.toLowerCase(), i])
+  );
+  const nextInventory: InventoryItem[] = snapshot.inventory.map((raw) => {
+    const name = typeof raw === 'string' ? raw.trim() : raw.name.trim();
+    const prev = existingInvMap.get(name.toLowerCase());
+    if (!prev) summaryLines.push(`+ Item: ${name}`);
+    return normalizeInventory(raw, prev);
+  });
+
+  // Characters upsert by name
+  const nextCharacters: CharacterRelation[] = currentStory.characters.map((c) => ({
+    ...c,
+    memories: [...(c.memories ?? [])],
+  }));
+  for (const incoming of snapshot.characters) {
+    const idx = nextCharacters.findIndex(
+      (c) => c.name.toLowerCase() === incoming.name.toLowerCase()
+    );
+    if (idx >= 0) {
+      const existing = nextCharacters[idx];
+      const clampedAffinity = clamp(incoming.affinity, -100, 100);
+      const delta = clampedAffinity - existing.affinity;
+      if (delta !== 0) {
+        summaryLines.push(
+          `Affinity ${incoming.name}: ${existing.affinity} -> ${clampedAffinity} (${
+            delta > 0 ? `+${delta}` : delta
+          })`
+        );
+      }
+      const memories = [...(existing.memories ?? [])];
+      if (incoming.newMemory?.trim() && !memories.includes(incoming.newMemory.trim())) {
+        memories.push(incoming.newMemory.trim());
+        summaryLines.push(`+ Memory (${incoming.name}): ${incoming.newMemory.trim()}`);
+      }
+      nextCharacters[idx] = {
+        ...existing,
+        role: incoming.role || existing.role,
+        faction: incoming.faction || existing.faction,
+        affinity: clampedAffinity,
+        status: incoming.status || existing.status,
+        notes: incoming.notes || existing.notes,
+        archetype: incoming.archetype ?? existing.archetype,
+        memories,
+      };
+    } else {
+      const aff = clamp(incoming.affinity, -100, 100);
+      summaryLines.push(`+ Character: ${incoming.name} (Affinity ${aff})`);
+      nextCharacters.push({
+        id: createId('char'),
+        name: incoming.name,
+        role: incoming.role,
+        faction: incoming.faction,
+        affinity: aff,
+        status: incoming.status,
+        notes: incoming.notes,
+        archetype: incoming.archetype,
+        memories: incoming.newMemory?.trim() ? [incoming.newMemory.trim()] : [],
+      });
+    }
+  }
+
+  // Factions upsert by name
+  const nextFactions: FactionReputation[] = currentStory.factions.map((f) => ({ ...f }));
+  for (const incoming of snapshot.factions) {
+    const idx = nextFactions.findIndex(
+      (f) => f.name.toLowerCase() === incoming.name.toLowerCase()
+    );
+    const rep = clamp(incoming.reputation, -100, 100);
+    if (idx >= 0) {
+      if (nextFactions[idx].reputation !== rep) {
+        summaryLines.push(`Faction ${incoming.name}: Rep ${nextFactions[idx].reputation} -> ${rep}`);
+      }
+      nextFactions[idx] = {
+        ...nextFactions[idx],
+        reputation: rep,
+        stance: incoming.stance || nextFactions[idx].stance,
+        notes: incoming.notes || nextFactions[idx].notes,
+      };
+    } else {
+      summaryLines.push(`+ Faction: ${incoming.name} (${incoming.stance})`);
+      nextFactions.push({
+        id: createId('fac'),
+        name: incoming.name,
+        reputation: rep,
+        stance: incoming.stance,
+        notes: incoming.notes,
+      });
+    }
+  }
+
+  // Codex upsert by title
+  const nextCodex: CodexEntry[] = currentStory.codex.map((c) => ({ ...c }));
+  for (const incoming of snapshot.codex) {
+    const idx = nextCodex.findIndex(
+      (c) => c.title.toLowerCase() === incoming.title.toLowerCase()
+    );
+    if (idx >= 0) {
+      nextCodex[idx] = {
+        ...nextCodex[idx],
+        category: normalizeCodexCategory(incoming.category),
+        summary: incoming.summary || nextCodex[idx].summary,
+        keywords: incoming.keywords ?? nextCodex[idx].keywords,
+      };
+    } else {
+      summaryLines.push(`+ Codex [${incoming.category}]: ${incoming.title}`);
+      nextCodex.push({
+        id: createId('codex'),
+        category: normalizeCodexCategory(incoming.category),
+        title: incoming.title,
+        summary: incoming.summary,
+        keywords: incoming.keywords ?? [],
+        pinned: false,
+      });
+    }
+  }
+
+  // World Memories upsert by title
+  const nextMemories: WorldMemory[] = (currentStory.worldMemories ?? []).map((m) => ({ ...m }));
+  for (const incoming of snapshot.worldMemories ?? []) {
+    const idx = nextMemories.findIndex(
+      (m) => m.title.toLowerCase() === incoming.title.toLowerCase()
+    );
+    if (idx >= 0) {
+      nextMemories[idx] = {
+        ...nextMemories[idx],
+        choice: incoming.choice || nextMemories[idx].choice,
+        consequence: incoming.consequence || nextMemories[idx].consequence,
+      };
+    } else {
+      summaryLines.push(`+ World Memory: ${incoming.title}`);
+      nextMemories.push({
+        id: createId('mem'),
+        title: incoming.title,
+        choice: incoming.choice,
+        consequence: incoming.consequence,
+        episode: snapshot.episodeRecap.episodeNumber,
+        pinned: true,
+      });
+    }
+  }
+
+  const updatedStory: Story = {
+    ...currentStory,
+    currentEpisode: snapshot.episode,
+    sceneTitle: snapshot.sceneTitle,
+    location: snapshot.location,
+    threatLevel: snapshot.threatLevel,
+    protagonist: {
+      ...currentStory.protagonist,
+      stats: { ...currentStory.protagonist.stats, ...snapshot.stats },
+      abilities: nextAbilities,
+      inventory: nextInventory,
+      hud: {
+        ...currentStory.protagonist.hud,
+        hp: snapshot.hud.hp,
+        maxHp: snapshot.hud.maxHp,
+        energyLabel: snapshot.hud.energyLabel,
+        energyValue: String(snapshot.hud.energyValue),
+        mood: snapshot.sceneMood ?? currentStory.protagonist.hud.mood,
+        timeOfDay: snapshot.timeOfDay ?? currentStory.protagonist.hud.timeOfDay,
+        weather: snapshot.weather ?? currentStory.protagonist.hud.weather,
+      },
+    },
+    characters: nextCharacters,
+    factions: nextFactions,
+    codex: nextCodex,
+    worldMemories: nextMemories,
+    updatedAt: now,
+  };
+
+  const existingEpisode = currentEpisodes.find(
+    (ep) => ep.episodeNumber === snapshot.episodeRecap.episodeNumber
+  );
+
+  const upsertedEpisode: EpisodeRecord = existingEpisode
+    ? {
+        ...existingEpisode,
+        title: snapshot.episodeRecap.title,
+        summary: snapshot.episodeRecap.summary,
+        cliffhanger: snapshot.episodeRecap.cliffhanger,
+        activeThreads: snapshot.episodeRecap.activeThreads,
+        keyChoices:
+          snapshot.episodeRecap.keyChoices && snapshot.episodeRecap.keyChoices.length > 0
+            ? snapshot.episodeRecap.keyChoices
+            : existingEpisode.keyChoices,
+        updatedAt: now,
+      }
+    : {
+        id: createId('ep'),
+        episodeNumber: snapshot.episodeRecap.episodeNumber,
+        title: snapshot.episodeRecap.title,
+        summary: snapshot.episodeRecap.summary,
+        keyChoices: snapshot.episodeRecap.keyChoices ?? [],
+        cliffhanger: snapshot.episodeRecap.cliffhanger,
+        activeThreads: snapshot.episodeRecap.activeThreads,
+        savedExcerpts: [],
+        createdAt: now,
+        updatedAt: now,
+      };
+
+  summaryLines.unshift(
+    `${existingEpisode ? 'Updated' : 'Archived'} Episode ${upsertedEpisode.episodeNumber}: ${upsertedEpisode.title}`
+  );
+
+  return { updatedStory, upsertedEpisode, summaryLines };
+}
+
+export function compileMcpStoryContext(
+  story: Story,
+  episodes: EpisodeRecord[],
+  options: {
+    mode: 'launch' | 'resume';
+    codexMode?: 'all' | 'smart';
+    maxEpisodes?: number;
+    includeSecrets?: boolean;
+  }
+): string {
+  const { mode, codexMode = 'all', maxEpisodes = 8, includeSecrets = true } = options;
+
+  const sortedEpisodes = [...episodes].sort((a, b) => a.episodeNumber - b.episodeNumber);
+  const latestEp = sortedEpisodes[sortedEpisodes.length - 1];
+
+  const codexEntries =
+    codexMode === 'all'
+      ? story.codex
+      : story.codex.filter((entry) => {
+          if (entry.pinned) return true;
+          const kws = entry.keywords ?? [];
+          if (kws.length === 0) return true;
+          const haystack = [
+            story.sceneTitle,
+            story.location,
+            latestEp?.summary ?? '',
+            latestEp?.cliffhanger ?? '',
+          ]
+            .join(' ')
+            .toLowerCase();
+          return kws.some((k) => k.trim() && haystack.includes(k.trim().toLowerCase()));
+        });
+
+  const statsBlock = Object.entries(story.protagonist.stats)
+    .map(([k, v]) => `- **${k}:** ${v} (d20 mod: \`${formatModifier(calcD20Modifier(v))}\`)`)
+    .join('\n');
+
+  const abilitiesBlock =
+    story.protagonist.abilities.length > 0
+      ? story.protagonist.abilities
+          .map((a) => `- **${a.name}** [${a.tier}]${a.cost ? ` (${a.cost})` : ''}: ${a.description}`)
+          .join('\n')
+      : '- None unlocked yet';
+
+  const invBlock =
+    story.protagonist.inventory.length > 0
+      ? story.protagonist.inventory
+          .map(
+            (i) =>
+              `- **${i.name}** x${i.quantity}${i.equipped ? ' *(Equipped)*' : ''}${
+                i.description ? ` — ${i.description}` : ''
+              }`
+          )
+          .join('\n')
+      : '- Empty';
+
+  const charsBlock =
+    story.characters.length > 0
+      ? story.characters
+          .map((c) => {
+            const lines = [
+              `### ${c.name} — ${c.role} (${c.faction || 'Unaffiliated'})`,
+              `- **Affinity:** ${c.affinity > 0 ? `+${c.affinity}` : c.affinity}/100 (${getAffinityLabel(c.affinity)}) | **Status:** ${c.status}`,
+            ];
+            if (c.archetype) lines.push(`- **Archetype:** ${c.archetype}`);
+            if (c.speechStyle) lines.push(`- **Voice:** ${c.speechStyle}`);
+            if (c.notes) lines.push(`- **Notes:** ${c.notes}`);
+            if (includeSecrets && c.secret) lines.push(`- **Secret (GM Only):** ${c.secret}`);
+            if (c.memories && c.memories.length > 0) {
+              lines.push(`- **Memories:** ${c.memories.join(' | ')}`);
+            }
+            return lines.join('\n');
+          })
+          .join('\n\n')
+      : '- No characters yet.';
+
+  const factionsBlock =
+    story.factions.length > 0
+      ? story.factions
+          .map(
+            (f) =>
+              `- **${f.name}** — Rep ${f.reputation > 0 ? `+${f.reputation}` : f.reputation} (${f.stance}): ${f.notes}`
+          )
+          .join('\n')
+      : '- No factions yet.';
+
+  const codexBlock =
+    codexEntries.length > 0
+      ? codexEntries.map((c) => `- **[${c.category}] ${c.title}:** ${c.summary}`).join('\n')
+      : '- No codex entries included.';
+
+  const memoriesBlock =
+    (story.worldMemories ?? []).length > 0
+      ? (story.worldMemories ?? [])
+          .map((m) => `- **${m.title}:** *Choice:* ${m.choice} → *Consequence:* ${m.consequence}`)
+          .join('\n')
+      : '';
+
+  const commandsBlock = story.slashCommands
+    .filter((c) => c.enabled)
+    .map((c) => `- \`${c.command}\` — **${c.description}** *Rule:* ${c.behaviorRule}`)
+    .join('\n');
+
+  const episodesBlock =
+    sortedEpisodes.length > 0
+      ? sortedEpisodes
+          .slice(-Math.max(1, maxEpisodes))
+          .map((ep) => {
+            const parts = [
+              `### Episode ${ep.episodeNumber}: ${ep.title}`,
+              `- **Summary:** ${ep.summary}`,
+            ];
+            if (ep.keyChoices.length > 0) parts.push(`- **Key Choices:** ${ep.keyChoices.join('; ')}`);
+            if (ep.cliffhanger) parts.push(`- **Cliffhanger:** ${ep.cliffhanger}`);
+            if (ep.activeThreads.length > 0) {
+              parts.push(`- **Active Threads:** ${ep.activeThreads.join(' | ')}`);
+            }
+            return parts.join('\n');
+          })
+          .join('\n\n')
+      : '- No prior episodes archived yet.';
+
+  return [
+    `# ARCKEEPER MCP CONTEXT — ${story.blueprint.title.toUpperCase()} (ID: \`${story.id}\`)`,
+    '',
+    `> **MCP Live Sync Active:** You are connected directly to ArcKeeper Firestore via MCP.`,
+    `> - When the player types \`/save\`, call the **\`commit_save_snapshot\`** tool directly with \`storyId: "${story.id}"\`.`,
+    `> - For \`/roll\` or \`/LuckyRoll\`, call **\`roll_stat_check\`** with \`storyId: "${story.id}"\`.`,
+    `> - For lore lookups, call **\`query_codex\`** with \`storyId: "${story.id}"\`.`,
+    '',
+    `## 1. BLUEPRINT`,
+    `- **Title:** ${story.blueprint.title}`,
+    `- **Genre:** ${story.blueprint.genre}`,
+    `- **Tone:** ${story.blueprint.tone}`,
+    `- **Visual Style:** ${story.blueprint.visualStyle}`,
+    `- **Language:** ${story.blueprint.outputLanguage} | **POV:** ${story.blueprint.narrativePov} | **Pacing:** ${story.blueprint.responseLength}`,
+    `- **Premise:** ${story.blueprint.premise}`,
+    `- **Power System:** ${story.blueprint.powerSystem}`,
+    ...(story.blueprint.customSystemRules ? [`- **Custom Rules:** ${story.blueprint.customSystemRules}`] : []),
+    '',
+    `## 2. PROTAGONIST & LIVE HUD`,
+    `- **Name:** ${story.protagonist.name} — *${story.protagonist.title}* (Lv. ${story.protagonist.level})`,
+    ...(story.protagonist.appearance ? [`- **Appearance:** ${story.protagonist.appearance}`] : []),
+    `- **Episode / Scene:** Episode ${story.currentEpisode} — ${story.sceneTitle}`,
+    `- **Location:** ${story.location} | **Threat:** ${story.threatLevel}`,
+    `- **HP:** ${story.protagonist.hud.hp}/${story.protagonist.hud.maxHp} | **${story.protagonist.hud.energyLabel}:** ${story.protagonist.hud.energyValue}`,
+    `- **Atmosphere:** ${story.protagonist.hud.mood || 'Standard'} · ${story.protagonist.hud.timeOfDay || 'Day'} · ${story.protagonist.hud.weather || 'Clear'}`,
+    '',
+    `### Stats`,
+    statsBlock,
+    '',
+    `### Authorities & Skills`,
+    abilitiesBlock,
+    '',
+    `### Passive Traits`,
+    story.protagonist.passiveTraits.length > 0
+      ? story.protagonist.passiveTraits.map((t) => `- ${t}`).join('\n')
+      : '- None',
+    '',
+    `### Inventory`,
+    invBlock,
+    '',
+    `## 3. CHARACTERS, FACTIONS & CODEX`,
+    charsBlock,
+    '',
+    `### Factions`,
+    factionsBlock,
+    '',
+    `### Codex`,
+    codexBlock,
+    ...(memoriesBlock ? ['', `### World Memories & Consequences (NEVER FORGET)`, memoriesBlock] : []),
+    '',
+    mode === 'launch'
+      ? `## 4. OPENING SCENE\n${story.blueprint.openingIntro}`
+      : `## 4. EPISODE ARCHIVE & RESUME POINT\n${episodesBlock}${
+          latestEp?.cliffhanger ? `\n\n> **IMMEDIATE RESUME POINT:** ${latestEp.cliffhanger}` : ''
+        }`,
+    '',
+    `## 5. ACTIVE SLASH COMMANDS`,
+    commandsBlock,
+    '',
+    `---`,
+    mode === 'launch'
+      ? `**LAUNCH NOW:** Begin Episode ${story.currentEpisode} (${story.sceneTitle}) cleanly from the Opening Scene, never speak for **${story.protagonist.name}**, render a compact 2-line HUD footer, and await the player's action.`
+      : `**RESUME NOW:** Continue seamlessly from Episode ${story.currentEpisode} at **${story.location}**, never speak for **${story.protagonist.name}**, render a compact 2-line HUD footer, and await the player's next move.`,
+  ].join('\n');
+}

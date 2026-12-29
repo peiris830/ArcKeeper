@@ -1,0 +1,640 @@
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { z } from 'zod';
+import {
+  buildNewStoryFromInput,
+  compileMcpStoryContext,
+} from '../engine/storyEngine.js';
+import type { AdminStoryRepo } from '../firebase/adminRepo.js';
+import { calcD20Modifier, formatModifier, getAffinityLabel } from '../types.js';
+
+const abilitySchema = z.union([
+  z.string(),
+  z.object({
+    name: z.string(),
+    tier: z.string().optional(),
+    description: z.string().optional(),
+    cost: z.string().optional(),
+  }),
+]);
+
+const inventorySchema = z.union([
+  z.string(),
+  z.object({
+    name: z.string(),
+    quantity: z.number().optional(),
+    category: z.string().optional(),
+    description: z.string().optional(),
+    equipped: z.boolean().optional(),
+  }),
+]);
+
+/**
+ * Creates an ArcKeeper McpServer instance wired to the owner's Firestore repository.
+ * Registers all 10 interactive RPG studio tools.
+ */
+export function createArcKeeperMcpServer(repo: AdminStoryRepo): McpServer {
+  const server = new McpServer({
+    name: 'arckeeper-mcp',
+    version: '1.0.0',
+  });
+
+  // 1. list_stories
+  server.tool(
+    'list_stories',
+    'List all saved anime/light-novel RPG stories in your ArcKeeper Firestore library.',
+    {},
+    async () => {
+      const stories = await repo.listStories();
+      if (stories.length === 0) {
+        return {
+          content: [
+            {
+              type: 'text',
+              text: 'Your ArcKeeper library is currently empty. Use `create_story` to create and publish a new story, or load a starter template in the web app.',
+            },
+          ],
+        };
+      }
+
+      const summary = stories.map((s) => ({
+        storyId: s.id,
+        title: s.blueprint.title,
+        genre: s.blueprint.genre,
+        currentEpisode: s.currentEpisode,
+        sceneTitle: s.sceneTitle,
+        location: s.location,
+        threatLevel: s.threatLevel,
+        protagonist: `${s.protagonist.name} (Lv. ${s.protagonist.level})`,
+        charactersCount: s.characters.length,
+        codexCount: s.codex.length,
+        updatedAt: s.updatedAt,
+      }));
+
+      return {
+        content: [{ type: 'text', text: JSON.stringify(summary, null, 2) }],
+      };
+    }
+  );
+
+  // 2. get_story_context
+  server.tool(
+    'get_story_context',
+    'Load the complete compiled Launch or Resume RPG prompt for a story (Blueprint, Protagonist Sheet, Affinities, Factions, Codex, World Memories, Episode Recaps, Cliffhanger, and Active Slash Commands).',
+    {
+      storyId: z.string().describe('The ArcKeeper storyId returned by list_stories or create_story.'),
+      mode: z
+        .enum(['launch', 'resume'])
+        .default('resume')
+        .describe('Use "launch" for Episode 1 start or "resume" to continue from latest state & recaps.'),
+      codexMode: z
+        .enum(['all', 'smart'])
+        .default('all')
+        .describe('"all" includes every codex card; "smart" filters to pinned + keyword-matched entries.'),
+      maxEpisodes: z.number().int().min(1).max(30).default(8),
+      includeSecrets: z.boolean().default(true),
+    },
+    async ({ storyId, mode, codexMode, maxEpisodes, includeSecrets }) => {
+      const story = await repo.getStory(storyId);
+      if (!story) {
+        return {
+          isError: true,
+          content: [{ type: 'text', text: `Story "${storyId}" not found. Call list_stories first.` }],
+        };
+      }
+      const episodes = await repo.listEpisodes(storyId);
+      const compiled = compileMcpStoryContext(story, episodes, {
+        mode,
+        codexMode,
+        maxEpisodes,
+        includeSecrets,
+      });
+      return {
+        content: [{ type: 'text', text: compiled }],
+      };
+    }
+  );
+
+  // 3. get_character_sheet
+  server.tool(
+    'get_character_sheet',
+    'Fetch the protagonist’s live HUD, HP/Energy, core stats with d20 modifiers, bound authorities/skills, passive traits, and inventory.',
+    {
+      storyId: z.string(),
+    },
+    async ({ storyId }) => {
+      const story = await repo.getStory(storyId);
+      if (!story) {
+        return {
+          isError: true,
+          content: [{ type: 'text', text: `Story "${storyId}" not found.` }],
+        };
+      }
+
+      const p = story.protagonist;
+      const statsWithMods = Object.fromEntries(
+        Object.entries(p.stats).map(([k, v]) => [
+          k,
+          { score: v, modifier: formatModifier(calcD20Modifier(v)) },
+        ])
+      );
+
+      return {
+        content: [
+          {
+            type: 'text',
+            text: JSON.stringify(
+              {
+                storyTitle: story.blueprint.title,
+                episode: story.currentEpisode,
+                sceneTitle: story.sceneTitle,
+                location: story.location,
+                threatLevel: story.threatLevel,
+                protagonist: {
+                  name: p.name,
+                  title: p.title,
+                  level: p.level,
+                  appearance: p.appearance,
+                  hud: p.hud,
+                  stats: statsWithMods,
+                  abilities: p.abilities,
+                  passiveTraits: p.passiveTraits,
+                  inventory: p.inventory,
+                },
+              },
+              null,
+              2
+            ),
+          },
+        ],
+      };
+    }
+  );
+
+  // 4. query_codex
+  server.tool(
+    'query_codex',
+    'Search Characters (affinities & memories), Factions, Keyword Codex entries, and World Memories mid-scene.',
+    {
+      storyId: z.string(),
+      query: z
+        .string()
+        .optional()
+        .describe('Optional keyword to filter names, titles, tags, notes, or summaries.'),
+      section: z
+        .enum(['all', 'characters', 'factions', 'codex', 'memories'])
+        .default('all'),
+    },
+    async ({ storyId, query, section }) => {
+      const story = await repo.getStory(storyId);
+      if (!story) {
+        return {
+          isError: true,
+          content: [{ type: 'text', text: `Story "${storyId}" not found.` }],
+        };
+      }
+      const q = (query ?? '').trim().toLowerCase();
+      const matches = (haystack: string) => !q || haystack.toLowerCase().includes(q);
+
+      const result: Record<string, unknown> = {};
+      if (section === 'all' || section === 'characters') {
+        result.characters = story.characters
+          .filter((c) =>
+            matches([c.name, c.role, c.faction, c.notes, c.archetype ?? '', ...(c.memories ?? [])].join(' '))
+          )
+          .map((c) => ({ ...c, affinityTier: getAffinityLabel(c.affinity) }));
+      }
+      if (section === 'all' || section === 'factions') {
+        result.factions = story.factions.filter((f) =>
+          matches([f.name, f.stance, f.notes].join(' '))
+        );
+      }
+      if (section === 'all' || section === 'codex') {
+        result.codex = story.codex.filter((c) =>
+          matches([c.category, c.title, c.summary, ...(c.keywords ?? [])].join(' '))
+        );
+      }
+      if (section === 'all' || section === 'memories') {
+        result.worldMemories = (story.worldMemories ?? []).filter((m) =>
+          matches([m.title, m.choice, m.consequence].join(' '))
+        );
+      }
+
+      return {
+        content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+      };
+    }
+  );
+
+  // 5. list_episodes
+  server.tool(
+    'list_episodes',
+    'List archived episodes with recaps, key choices, cliffhangers, active threads, and saved excerpts.',
+    {
+      storyId: z.string(),
+      limit: z.number().int().min(1).max(50).default(10),
+    },
+    async ({ storyId, limit }) => {
+      const episodes = await repo.listEpisodes(storyId);
+      const sliced = episodes.slice(-limit);
+      return {
+        content: [{ type: 'text', text: JSON.stringify(sliced, null, 2) }],
+      };
+    }
+  );
+
+  // 6. roll_stat_check
+  server.tool(
+    'roll_stat_check',
+    'Perform a genuinely random 1d20 + protagonist stat modifier check using live stats from Firestore.',
+    {
+      storyId: z.string(),
+      stat: z.string().describe('Stat key such as STR, DEX, CON, INT, WIS, CHA, LCK.'),
+      dc: z.number().int().optional().describe('Optional Difficulty Class to compare against.'),
+      reason: z.string().optional().describe('What action the check is for.'),
+    },
+    async ({ storyId, stat, dc, reason }) => {
+      const story = await repo.getStory(storyId);
+      if (!story) {
+        return {
+          isError: true,
+          content: [{ type: 'text', text: `Story "${storyId}" not found.` }],
+        };
+      }
+
+      const statKey = stat.trim().toUpperCase();
+      const score = story.protagonist.stats[statKey] ?? 10;
+      const mod = calcD20Modifier(score);
+      const d20 = Math.floor(Math.random() * 20) + 1;
+      const total = d20 + mod;
+
+      const outcome =
+        d20 === 20
+          ? 'CRITICAL SUCCESS (Natural 20)'
+          : d20 === 1
+          ? 'CRITICAL TWIST (Natural 1)'
+          : dc !== undefined
+          ? total >= dc
+            ? `SUCCESS (beat DC ${dc})`
+            : `FAILED (needed DC ${dc})`
+          : 'ROLLED';
+
+      return {
+        content: [
+          {
+            type: 'text',
+            text: JSON.stringify(
+              {
+                protagonist: story.protagonist.name,
+                stat: statKey,
+                statScore: score,
+                modifier: formatModifier(mod),
+                d20Roll: d20,
+                total,
+                dc: dc ?? null,
+                outcome,
+                reason: reason ?? null,
+              },
+              null,
+              2
+            ),
+          },
+        ],
+      };
+    }
+  );
+
+  // 7. commit_save_snapshot (/save directly to Firestore!)
+  server.tool(
+    'commit_save_snapshot',
+    'Commit a `/save` SaveSnapshot directly into ArcKeeper Firestore: updates HUD/stats/inventory/abilities, upserts characters/factions/codex/worldMemories, archives the episode recap, and creates a rollback checkpoint.',
+    {
+      storyId: z.string(),
+      snapshot: z.object({
+        episode: z.number().int(),
+        sceneTitle: z.string(),
+        location: z.string(),
+        threatLevel: z.string(),
+        hud: z.object({
+          hp: z.number(),
+          maxHp: z.number(),
+          energyLabel: z.string(),
+          energyValue: z.union([z.string(), z.number()]),
+        }),
+        stats: z.record(z.number()),
+        abilities: z.array(abilitySchema).default([]),
+        inventory: z.array(inventorySchema).default([]),
+        characters: z
+          .array(
+            z.object({
+              name: z.string(),
+              role: z.string(),
+              faction: z.string().default('Unaffiliated'),
+              affinity: z.number().min(-100).max(100),
+              status: z.string(),
+              notes: z.string(),
+              archetype: z.string().optional(),
+              newMemory: z.string().optional(),
+            })
+          )
+          .default([]),
+        factions: z
+          .array(
+            z.object({
+              name: z.string(),
+              reputation: z.number().min(-100).max(100),
+              stance: z.string(),
+              notes: z.string(),
+            })
+          )
+          .default([]),
+        codex: z
+          .array(
+            z.object({
+              category: z.string(),
+              title: z.string(),
+              summary: z.string(),
+              keywords: z.array(z.string()).optional(),
+            })
+          )
+          .default([]),
+        episodeRecap: z.object({
+          episodeNumber: z.number().int(),
+          title: z.string(),
+          summary: z.string(),
+          cliffhanger: z.string(),
+          activeThreads: z.array(z.string()).default([]),
+          keyChoices: z.array(z.string()).optional(),
+        }),
+        worldMemories: z
+          .array(
+            z.object({
+              title: z.string(),
+              choice: z.string(),
+              consequence: z.string(),
+            })
+          )
+          .optional(),
+        sceneMood: z.string().optional(),
+        timeOfDay: z.string().optional(),
+        weather: z.string().optional(),
+      }),
+    },
+    async ({ storyId, snapshot }) => {
+      try {
+        const result = await repo.commitSaveSnapshot(storyId, snapshot);
+        return {
+          content: [
+            {
+              type: 'text',
+              text: JSON.stringify(
+                {
+                  status: 'saved',
+                  storyId,
+                  episode: result.updatedStory.currentEpisode,
+                  sceneTitle: result.updatedStory.sceneTitle,
+                  checkpointId: result.checkpoint.id,
+                  changesSummary: result.summaryLines,
+                },
+                null,
+                2
+              ),
+            },
+          ],
+        };
+      } catch (err) {
+        return {
+          isError: true,
+          content: [
+            {
+              type: 'text',
+              text: err instanceof Error ? err.message : 'Failed to commit save snapshot.',
+            },
+          ],
+        };
+      }
+    }
+  );
+
+  // 8. create_story (Create & publish a brand-new story straight into ArcKeeper Firestore!)
+  server.tool(
+    'create_story',
+    'Create and publish a complete new anime/light-novel RPG story directly into your ArcKeeper Cloud Library (auto-loaded with all 26 default slash commands and synced live to the web UI).',
+    {
+      title: z.string().min(1),
+      genre: z.string().min(1),
+      tone: z.string().optional(),
+      visualStyle: z.string().optional(),
+      premise: z.string().min(1),
+      powerSystem: z.string().min(1),
+      openingIntro: z.string().min(1),
+      outputLanguage: z.string().optional(),
+      narrativePov: z.string().optional(),
+      responseLength: z.string().optional(),
+      customSystemRules: z.string().optional(),
+      bgmPreset: z
+        .enum(['white-void', 'tranquil-academy', 'battle-tension', 'midnight-rain'])
+        .optional(),
+      sceneTitle: z.string().optional(),
+      location: z.string().optional(),
+      threatLevel: z.string().optional(),
+      protagonist: z.object({
+        name: z.string().min(1),
+        title: z.string().optional(),
+        level: z.number().int().min(1).optional(),
+        appearance: z.string().optional(),
+        stats: z.record(z.number()).optional(),
+        hp: z.number().optional(),
+        maxHp: z.number().optional(),
+        energyLabel: z.string().optional(),
+        energyValue: z.string().optional(),
+        mood: z.string().optional(),
+        timeOfDay: z.string().optional(),
+        weather: z.string().optional(),
+        abilities: z.array(abilitySchema).optional(),
+        passiveTraits: z.array(z.string()).optional(),
+        inventory: z.array(inventorySchema).optional(),
+      }),
+      characters: z
+        .array(
+          z.object({
+            name: z.string(),
+            role: z.string(),
+            faction: z.string().optional(),
+            affinity: z.number().min(-100).max(100).optional(),
+            status: z.string().optional(),
+            notes: z.string().optional(),
+            archetype: z.string().optional(),
+            speechStyle: z.string().optional(),
+            secret: z.string().optional(),
+            memories: z.array(z.string()).optional(),
+          })
+        )
+        .optional(),
+      factions: z
+        .array(
+          z.object({
+            name: z.string(),
+            reputation: z.number().min(-100).max(100).optional(),
+            stance: z.string().optional(),
+            notes: z.string().optional(),
+          })
+        )
+        .optional(),
+      codex: z
+        .array(
+          z.object({
+            category: z.string().optional(),
+            title: z.string(),
+            summary: z.string(),
+            keywords: z.array(z.string()).optional(),
+            pinned: z.boolean().optional(),
+          })
+        )
+        .optional(),
+      worldMemories: z
+        .array(
+          z.object({
+            title: z.string(),
+            choice: z.string(),
+            consequence: z.string(),
+          })
+        )
+        .optional(),
+      episodeOneSummary: z.string().optional(),
+      episodeOneCliffhanger: z.string().optional(),
+      episodeOneActiveThreads: z.array(z.string()).optional(),
+    },
+    async (input) => {
+      const { story, initialEpisode } = buildNewStoryFromInput(input);
+      await repo.saveStory(story);
+      if (initialEpisode) {
+        await repo.saveEpisode(story.id, initialEpisode);
+      }
+
+      return {
+        content: [
+          {
+            type: 'text',
+            text: JSON.stringify(
+              {
+                status: 'published_to_library',
+                storyId: story.id,
+                title: story.blueprint.title,
+                protagonist: story.protagonist.name,
+                slashCommandsLoaded: story.slashCommands.length,
+                initialEpisodeCreated: Boolean(initialEpisode),
+                message: `Story "${story.blueprint.title}" is now live in your ArcKeeper library!`,
+              },
+              null,
+              2
+            ),
+          },
+        ],
+      };
+    }
+  );
+
+  // 9. update_story_blueprint
+  server.tool(
+    'update_story_blueprint',
+    'Update an existing story’s Blueprint fields (title, genre, tone, visualStyle, premise, powerSystem, openingIntro, outputLanguage, narrativePov, responseLength, customSystemRules).',
+    {
+      storyId: z.string(),
+      updates: z.object({
+        title: z.string().optional(),
+        genre: z.string().optional(),
+        tone: z.string().optional(),
+        visualStyle: z.string().optional(),
+        premise: z.string().optional(),
+        powerSystem: z.string().optional(),
+        openingIntro: z.string().optional(),
+        outputLanguage: z.string().optional(),
+        narrativePov: z.string().optional(),
+        responseLength: z.string().optional(),
+        customSystemRules: z.string().optional(),
+      }),
+    },
+    async ({ storyId, updates }) => {
+      const story = await repo.getStory(storyId);
+      if (!story) {
+        return {
+          isError: true,
+          content: [{ type: 'text', text: `Story "${storyId}" not found.` }],
+        };
+      }
+
+      const nextStory = {
+        ...story,
+        blueprint: {
+          ...story.blueprint,
+          ...updates,
+        },
+        updatedAt: new Date().toISOString(),
+      };
+      await repo.saveStory(nextStory);
+
+      return {
+        content: [
+          {
+            type: 'text',
+            text: JSON.stringify(
+              {
+                status: 'updated',
+                storyId,
+                title: nextStory.blueprint.title,
+                updatedFields: Object.keys(updates),
+              },
+              null,
+              2
+            ),
+          },
+        ],
+      };
+    }
+  );
+
+  // 10. branch_story
+  server.tool(
+    'branch_story',
+    'Fork an existing story into a brand-new parallel "What-If" timeline in your ArcKeeper library.',
+    {
+      storyId: z.string(),
+      newTitle: z.string().optional(),
+      fromEpisode: z.number().int().min(1).optional(),
+    },
+    async ({ storyId, newTitle, fromEpisode }) => {
+      try {
+        const branched = await repo.branchStory(storyId, { newTitle, fromEpisode });
+        return {
+          content: [
+            {
+              type: 'text',
+              text: JSON.stringify(
+                {
+                  status: 'branched',
+                  newStoryId: branched.id,
+                  title: branched.blueprint.title,
+                  branchedFrom: branched.branchedFrom,
+                },
+                null,
+                2
+              ),
+            },
+          ],
+        };
+      } catch (err) {
+        return {
+          isError: true,
+          content: [
+            {
+              type: 'text',
+              text: err instanceof Error ? err.message : 'Failed to branch story.',
+            },
+          ],
+        };
+      }
+    }
+  );
+
+  return server;
+}
