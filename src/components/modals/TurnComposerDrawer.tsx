@@ -8,8 +8,8 @@ interface TurnComposerDrawerProps {
 }
 
 /**
- * OOC-inspired Slash Command Chip Composer & Quick Turn Builder.
- * Click any active slash command chip, add your in-character action or OOC note,
+ * Slash Command Chip Composer & Quick Turn Builder.
+ * Click any active slash command chip, add your in-character action or [OOC: ...] note,
  * optionally roll a d20 stat check, and 1-click copy for Gemini or Claude.
  */
 export function TurnComposerDrawer({ story, onClose }: TurnComposerDrawerProps) {
@@ -62,7 +62,7 @@ export function TurnComposerDrawer({ story, onClose }: TurnComposerDrawerProps) 
             </div>
             <div>
               <h2 className="font-display text-base font-bold text-slate-900">
-                OOC Turn &amp; Chip Composer
+                Turn &amp; Chip Composer
               </h2>
               <p className="text-[11px] text-slate-500">
                 Tap slash command chips + action + d20 roll to copy straight into chat.

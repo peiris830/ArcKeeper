@@ -34,7 +34,7 @@ const localRepoInstance = new LocalStoryRepository();
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState<boolean>(isFirebaseConfigured);
-  const [forceLocalPreview, setForceLocalPreview] = useState<boolean>(!isFirebaseConfigured);
+  const [forceLocalPreview, setForceLocalPreview] = useState<boolean>(true);
   const [authError, setAuthError] = useState<string | null>(null);
 
   useEffect(() => {

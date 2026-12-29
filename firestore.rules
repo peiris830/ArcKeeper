@@ -3,18 +3,27 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     // Strictly scope all ArcKeeper data to the authenticated owner.
+    // To lock Cloud Firestore exclusively to your personal account (so public visitors
+    // stay in Local Preview Mode at $0 cloud cost), paste these rules into Firebase Console
+    // and add: && request.auth.token.email == 'your-email@gmail.com'
+    function isAuthorizedOwner(uid) {
+      return request.auth != null
+        && request.auth.uid == uid
+        && request.auth.token.email_verified == true;
+    }
+
     match /users/{uid} {
-      allow read, write: if request.auth != null && request.auth.uid == uid;
+      allow read, write: if isAuthorizedOwner(uid);
 
       match /stories/{storyId} {
-        allow read, write: if request.auth != null && request.auth.uid == uid;
+        allow read, write: if isAuthorizedOwner(uid);
 
         match /episodes/{episodeId} {
-          allow read, write: if request.auth != null && request.auth.uid == uid;
+          allow read, write: if isAuthorizedOwner(uid);
         }
 
         match /snapshots/{snapshotId} {
-          allow read, write: if request.auth != null && request.auth.uid == uid;
+          allow read, write: if isAuthorizedOwner(uid);
         }
       }
     }

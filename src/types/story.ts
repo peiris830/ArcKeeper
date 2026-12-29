@@ -69,7 +69,7 @@ export interface CodexEntry {
   category: CodexCategory;
   title: string;
   summary: string;
-  keywords?: string[]; // OOC-style keyword triggers for smart context injection
+  keywords?: string[]; // Keyword triggers for smart context injection
   pinned?: boolean;
 }
 

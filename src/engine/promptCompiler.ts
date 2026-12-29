@@ -282,7 +282,7 @@ export function compileStoryPrompt(
       ? 'Follow all structural directives strictly, maintain rich character psychology, and keep `/save` output strictly valid JSON inside a single fenced json block.'
       : targetAi === 'gemini'
       ? 'Maintain vivid anime cinematic framing, honor every slash command seamlessly, and output strictly valid double-quoted JSON inside a single ```json ... ``` fence when `/save` is invoked.'
-      : 'Act as an elite Anime & Light-Novel Game Master (inspired by OOC & Isekai Zero). Maintain deep character memory, luminous pacing, and strict JSON compliance on `/save`.';
+      : 'Act as an elite Anime & Light-Novel Game Master. Maintain deep character memory, luminous pacing, and strict JSON compliance on `/save`.';
 
   const header =
     mode === 'launch'

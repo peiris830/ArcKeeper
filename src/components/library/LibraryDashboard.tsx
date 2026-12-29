@@ -114,7 +114,7 @@ export function LibraryDashboard({ onOpenStory }: LibraryDashboardProps) {
           <div className="max-w-2xl">
             <div className="mb-2 inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">
               <Sparkles className="h-3.5 w-3.5" />
-              OOC &amp; Isekai Zero Inspired Story Studio · Gemini &amp; Claude Ready
+              Interactive Anime &amp; Light-Novel RPG Studio · Gemini &amp; Claude Ready
             </div>
             <h1 className="font-display text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
               Your Living Anime &amp; Light-Novel Library
@@ -177,7 +177,7 @@ export function LibraryDashboard({ onOpenStory }: LibraryDashboardProps) {
           </div>
         </div>
 
-        {/* Expandable Template Showcase (Isekai Zero Style World Picker) */}
+        {/* Expandable Template Showcase (Starter World Picker) */}
         {showTemplates && (
           <div className="mt-6 grid gap-3 border-t border-stone-100 pt-5 md:grid-cols-3">
             {STARTER_TEMPLATES.map((tpl) => (

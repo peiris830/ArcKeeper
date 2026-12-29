@@ -153,7 +153,7 @@ export function CodexRelationsTab({ story, onChange }: CodexRelationsTabProps) {
     }));
   };
 
-  // World Memories (Isekai Zero Consequence Pinboard)
+  // World Memories (Consequence Pinboard)
   const addWorldMemory = () => {
     const next: WorldMemory = {
       id: createId('mem'),
@@ -353,7 +353,7 @@ export function CodexRelationsTab({ story, onChange }: CodexRelationsTabProps) {
                     </div>
                   </div>
 
-                  {/* Status + OOC Character Card Fields */}
+                  {/* Status + Character Card Fields */}
                   <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
                     <label className="block">
                       <span className="text-[11px] font-semibold text-slate-500">Status</span>
@@ -416,7 +416,7 @@ export function CodexRelationsTab({ story, onChange }: CodexRelationsTabProps) {
                     </label>
                   </div>
 
-                  {/* Character Personal Memories (Isekai Zero Memory System) */}
+                  {/* Character Personal Memories */}
                   <div className="mt-3 border-t border-stone-100 pt-3">
                     <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-700">
                       <Sparkles className="h-3 w-3" /> Character Memories About You
@@ -661,7 +661,7 @@ export function CodexRelationsTab({ story, onChange }: CodexRelationsTabProps) {
                             .filter(Boolean),
                         })
                       }
-                      placeholder="Trigger keywords (comma-separated, OOC Keyword Book)"
+                      placeholder="Trigger keywords (comma-separated, Keyword Lorebook)"
                       className="flex-1 rounded-lg border border-stone-200 bg-[#FAF9F6] px-2.5 py-1 text-[11px] text-slate-600 focus:bg-white focus:outline-none"
                     />
                   </div>
@@ -672,7 +672,7 @@ export function CodexRelationsTab({ story, onChange }: CodexRelationsTabProps) {
         </div>
       )}
 
-      {/* WORLD MEMORIES & CONSEQUENCES (ISEKAI ZERO MEMORY PINBOARD) */}
+      {/* WORLD MEMORIES & CONSEQUENCES (MEMORY PINBOARD) */}
       {subView === 'memories' && (
         <div className="space-y-3">
           <div className="rounded-xl border border-indigo-100 bg-indigo-50/50 px-4 py-2.5 text-xs text-indigo-800">

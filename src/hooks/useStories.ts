@@ -10,7 +10,7 @@ import type { StoryBackupBundle } from '../types/snapshot';
 import type { Story } from '../types/story';
 
 export function useStories() {
-  const { repository } = useAuth();
+  const { repository, enterLocalPreview } = useAuth();
   const [stories, setStories] = useState<Story[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -24,12 +24,20 @@ export function useStories() {
         setLoading(false);
       },
       (err) => {
-        setError(err.message);
+        const msg = err.message || '';
+        if (msg.toLowerCase().includes('permission') || msg.toLowerCase().includes('insufficient')) {
+          enterLocalPreview();
+          setError(
+            'Cloud Firestore sync is locked to the studio owner. Switched you to Local Preview Mode (saved in your browser).'
+          );
+        } else {
+          setError(msg);
+        }
         setLoading(false);
       }
     );
     return () => unsub();
-  }, [repository]);
+  }, [repository, enterLocalPreview]);
 
   const loadSovereignTemplate = useCallback(async () => {
     const { story, episodes } = createSovereignOfTheVoid();

@@ -111,7 +111,7 @@ export const DEFAULT_SLASH_COMMANDS: SlashCommand[] = [
     enabled: true,
   },
 
-  // Narrative & OOC / Isekai Zero Commands (14)
+  // Narrative & Meta Commands (14)
   {
     id: 'cmd_relations',
     command: '/Relations',
@@ -241,7 +241,7 @@ export const DEFAULT_SLASH_COMMANDS: SlashCommand[] = [
 ];
 
 /**
- * OOC Slash Command Hub — Extra community-style command packs users can install in 1 click.
+ * Slash Command Hub — Extra command packs users can install in 1 click.
  */
 export const COMMAND_HUB_PACK: Omit<SlashCommand, 'id' | 'enabled'>[] = [
   {

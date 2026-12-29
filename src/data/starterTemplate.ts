@@ -25,7 +25,7 @@ export function createSovereignOfTheVoid(): { story: Story; episodes: EpisodeRec
       genre: 'Isekai / High Fantasy Light Novel / Cosmic RPG',
       tone: 'Cinematic, mythic-yet-witty light novel pacing with sharp emotional beats, high-stakes mysteries, and earned power fantasy',
       visualStyle:
-        'Bright, luminous Japanese light-novel & high-budget anime aesthetic (A-1 Pictures / ufotable / Makoto Shinkai daylight palette), crisp alabaster and sky-gold lighting, clean cel-shaded linework, expressive anime eyes, radiant atmospheric bloom—never muddy or overly dark.',
+        'Bright, luminous Japanese light-novel & theatrical anime film aesthetic, crisp alabaster and sky-gold daylight palette, clean cel-shaded linework, expressive anime eyes, radiant atmospheric bloom—never muddy or overly dark.',
       premise:
         'Awakening inside an endless alabaster plane known as the White Void after an impossible death, you are offered an unprecedented contract by the Architect of Intervals: inherit five MAX-Tier Authorities that rewrite causality itself, and descend into the fractured floating realm of Aethelgard where seven divine thrones have fallen silent.',
       powerSystem:
@@ -276,7 +276,7 @@ export function createAcademyOfShatteredCrowns(): { story: Story; episodes: Epis
       genre: 'Magic Academy Isekai / Mystery / Romance-Comedy',
       tone: 'Witty, sunlit school-life intrigue mixed with high-stakes tournament duels and hidden royal conspiracies',
       visualStyle:
-        'Crisp sunlit anime academy aesthetic (Kyoto Animation / CloverWorks daylight palette), pastel sky-blues, marble courtyards, fluttering ribbons, golden afternoon lens flare.',
+        'Crisp sunlit anime academy aesthetic, pastel sky-blues, sunlit marble courtyards, fluttering ribbons, delicate cel-shaded linework, golden afternoon lens flare.',
       premise:
         'Reincarnated as the supposedly magicless seventh heir of a fallen ducal house, you enroll at Celestia Grand Academy—only to discover your "broken" crest is actually an unindexed Null-Code capable of rewriting any spell circle you witness.',
       powerSystem:
@@ -427,7 +427,7 @@ export function createNeonShinjukuZero(): { story: Story; episodes: EpisodeRecor
       genre: 'Solarpunk-Cyberpunk Anime / Urban Psychic RPG',
       tone: 'Stylish, fast-paced anime thriller with heartfelt found-family camaraderie and razor-sharp urban mysteries',
       visualStyle:
-        'Clean high-daylight & twilight anime sci-fi (Trigger / Wit Studio crisp palette), glass skybridges, holographic cherry blossoms, cobalt-and-white clean tech aesthetic.',
+        'Clean high-daylight & twilight anime sci-fi palette, glass skybridges, holographic cherry blossoms, crisp kinetic linework, cobalt-and-white clean tech aesthetic.',
       premise:
         'In 2089 Tokyo, memories are traded like currency across the Mirage Grid. After a rogue data-angel crashes into your rooftop café, you awaken as a "Zero-Index" diver able to rewrite corrupted memories in real time.',
       powerSystem:
@@ -628,7 +628,7 @@ export const STARTER_TEMPLATES: StarterTemplateBundle[] = [
     name: 'Academy of Shattered Crowns',
     tagline: 'Rank-Zero magic academy intrigue, Null-Code spell rewriting, and noble rivals.',
     genre: 'Magic Academy Isekai',
-    badge: 'Isekai Zero Style',
+    badge: 'Academy Isekai',
     create: createAcademyOfShatteredCrowns,
   },
   {
@@ -636,7 +636,7 @@ export const STARTER_TEMPLATES: StarterTemplateBundle[] = [
     name: 'Neon Shinjuku Zero',
     tagline: '2089 solarpunk-cyberpunk Tokyo memory diving and rogue data-couriers.',
     genre: 'Urban Sci-Fi Anime',
-    badge: 'OOC Action Style',
+    badge: 'Sci-Fi Action',
     create: createNeonShinjukuZero,
   },
 ];

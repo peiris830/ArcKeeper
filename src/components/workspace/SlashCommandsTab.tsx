@@ -130,7 +130,7 @@ export function SlashCommandsTab({ story, onChange }: SlashCommandsTabProps) {
             }`}
           >
             <Sparkles className="h-3.5 w-3.5" />
-            OOC Command Hub
+            Command Hub
           </button>
 
           <button
@@ -154,13 +154,13 @@ export function SlashCommandsTab({ story, onChange }: SlashCommandsTabProps) {
         </div>
       </div>
 
-      {/* OOC Command Hub Pack */}
+      {/* Command Hub Pack */}
       {showHub && (
         <section className="rounded-2xl border border-indigo-200 bg-gradient-to-br from-indigo-50/60 via-white to-sky-50/60 p-5">
           <div className="mb-3 flex items-center justify-between">
             <div>
               <h3 className="font-display text-sm font-bold text-slate-900">
-                OOC Slash Command Hub — Bonus Packs
+                Slash Command Hub — Bonus Packs
               </h3>
               <p className="text-xs text-slate-500">
                 1-click install popular anime RPG &amp; visual-novel director commands into this

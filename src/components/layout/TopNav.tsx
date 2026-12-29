@@ -124,7 +124,7 @@ export function TopNav({
             </span>
           )}
 
-          {/* Isekai Zero Ambient BGM Player */}
+          {/* Ambient BGM Player */}
           <div className="relative">
             <button
               type="button"

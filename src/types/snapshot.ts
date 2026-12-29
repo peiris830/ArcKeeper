@@ -83,7 +83,7 @@ export interface SaveSnapshot {
   factions: SaveSnapshotFaction[];
   codex: SaveSnapshotCodex[];
   episodeRecap: SaveSnapshotEpisodeRecap;
-  // Optional OOC / Isekai Zero atmosphere & memory extensions
+  // Optional atmosphere & memory extensions
   worldMemories?: SaveSnapshotMemory[];
   sceneMood?: string;
   timeOfDay?: string;

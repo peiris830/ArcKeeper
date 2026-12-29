@@ -137,7 +137,7 @@ export function OverviewTab({ story, onChange }: OverviewTabProps) {
         </section>
       </div>
 
-      {/* Right Rail: Isekai Zero / OOC Director Controls & Art Prompt */}
+      {/* Right Rail: AI Director Controls & Art Prompt */}
       <div className="space-y-6">
         <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-2xs">
           <div className="flex items-center gap-2">
