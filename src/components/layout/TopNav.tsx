@@ -1,6 +1,5 @@
 import {
   ArrowLeft,
-  BookOpen,
   Cloud,
   HardDrive,
   LogIn,
@@ -80,9 +79,11 @@ export function TopNav({
             onClick={onBackToLibrary}
             className="flex min-w-0 items-center gap-2.5 text-left"
           >
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 via-sky-500 to-cyan-400 text-white shadow-sm shadow-indigo-200">
-              <BookOpen className="h-5 w-5" />
-            </div>
+            <img
+              src={`${import.meta.env.BASE_URL}favicon.svg`}
+              alt="ArcKeeper logo"
+              className="h-9 w-9 shrink-0 rounded-xl shadow-sm shadow-indigo-200"
+            />
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
                 <span className="font-display text-lg font-bold tracking-tight text-slate-900">
