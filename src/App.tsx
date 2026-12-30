@@ -1,9 +1,12 @@
-import { Sparkles } from 'lucide-react';
-import { useState } from 'react';
+import { HelpCircle, Sparkles } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { TopNav } from './components/layout/TopNav';
 import { LibraryDashboard } from './components/library/LibraryDashboard';
+import { HelpAssistantDrawer, WelcomeTourModal } from './components/modals/HelpAssistantDrawer';
 import { StoryWorkspace } from './components/workspace/StoryWorkspace';
 import { AuthProvider, useAuth } from './context/AuthContext';
+
+const ONBOARDING_KEY = 'arckeeper_onboarding_seen_v1';
 
 function ArcKeeperShell() {
   const { loading } = useAuth();
@@ -11,6 +14,27 @@ function ArcKeeperShell() {
   const [activeTitle, setActiveTitle] = useState<string | undefined>(undefined);
   const [savingState, setSavingState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [bgmPreset, setBgmPreset] = useState<string>('white-void');
+  const [showHelpDrawer, setShowHelpDrawer] = useState(false);
+  const [showWelcomeTour, setShowWelcomeTour] = useState(false);
+
+  useEffect(() => {
+    try {
+      if (!localStorage.getItem(ONBOARDING_KEY)) {
+        setShowWelcomeTour(true);
+      }
+    } catch {
+      // Ignore storage access errors in restricted iframes
+    }
+  }, []);
+
+  const dismissWelcomeTour = () => {
+    setShowWelcomeTour(false);
+    try {
+      localStorage.setItem(ONBOARDING_KEY, 'true');
+    } catch {
+      // ignore
+    }
+  };
 
   if (loading) {
     return (
@@ -34,6 +58,7 @@ function ArcKeeperShell() {
         }}
         savingState={activeStoryId ? savingState : undefined}
         defaultBgmPreset={bgmPreset}
+        onOpenHelp={() => setShowHelpDrawer(true)}
       />
 
       <div className="flex-1">
@@ -58,6 +83,26 @@ function ArcKeeperShell() {
         ArcKeeper — Independent interactive light-novel &amp; anime RPG studio. Zero LLM API keys
         required. Not affiliated with Google or Anthropic.
       </footer>
+
+      {/* Floating Help Guide Button */}
+      <button
+        type="button"
+        onClick={() => setShowHelpDrawer(true)}
+        title="Open ArcKeeper Guide & Help Bot"
+        className="fixed bottom-5 right-5 z-40 inline-flex items-center gap-2 rounded-full border border-indigo-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-indigo-700 shadow-lg shadow-indigo-100/80 transition hover:-translate-y-0.5 hover:bg-indigo-600 hover:text-white"
+      >
+        <HelpCircle className="h-4 w-4" />
+        <span className="hidden sm:inline">Need Help?</span>
+      </button>
+
+      {showWelcomeTour && <WelcomeTourModal onClose={dismissWelcomeTour} />}
+
+      {showHelpDrawer && (
+        <HelpAssistantDrawer
+          onClose={() => setShowHelpDrawer(false)}
+          onReplayTour={() => setShowWelcomeTour(true)}
+        />
+      )}
     </div>
   );
 }

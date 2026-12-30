@@ -2,6 +2,7 @@ import {
   ArrowLeft,
   Cloud,
   HardDrive,
+  HelpCircle,
   LogIn,
   LogOut,
   Sparkles,
@@ -17,6 +18,7 @@ interface TopNavProps {
   onBackToLibrary?: () => void;
   savingState?: 'idle' | 'saving' | 'saved' | 'error';
   defaultBgmPreset?: string;
+  onOpenHelp?: () => void;
 }
 
 export function TopNav({
@@ -24,6 +26,7 @@ export function TopNav({
   onBackToLibrary,
   savingState,
   defaultBgmPreset = 'white-void',
+  onOpenHelp,
 }: TopNavProps) {
   const {
     user,
@@ -123,6 +126,19 @@ export function TopNav({
                 ? 'Sync Error'
                 : 'Saved'}
             </span>
+          )}
+
+          {/* Interactive Guide & Help Button */}
+          {onOpenHelp && (
+            <button
+              type="button"
+              onClick={onOpenHelp}
+              title="Open ArcKeeper Guide & Help Bot"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:border-indigo-200 hover:bg-indigo-50/70 hover:text-indigo-700"
+            >
+              <HelpCircle className="h-4 w-4 text-indigo-500" />
+              <span className="hidden md:inline">Guide</span>
+            </button>
           )}
 
           {/* Ambient BGM Player */}
