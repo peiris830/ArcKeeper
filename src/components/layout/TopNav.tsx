@@ -1,16 +1,19 @@
 import {
   ArrowLeft,
+  Check,
   Cloud,
   HardDrive,
   HelpCircle,
   LogIn,
   LogOut,
+  Palette,
   Sparkles,
   Volume2,
   VolumeX,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
+import { ACCENT_SCHEMES, SURFACE_THEMES, useTheme } from '../../context/ThemeContext';
 import { BGM_PRESETS, bgmSynth } from '../../engine/bgmSynth';
 
 interface TopNavProps {
@@ -37,9 +40,11 @@ export function TopNav({
     exitLocalPreview,
   } = useAuth();
 
+  const { surface, accent, setSurface, setAccent, resetTheme } = useTheme();
   const [bgmPlaying, setBgmPlaying] = useState(false);
   const [selectedPreset, setSelectedPreset] = useState(defaultBgmPreset);
   const [showBgmMenu, setShowBgmMenu] = useState(false);
+  const [showThemeMenu, setShowThemeMenu] = useState(false);
 
   useEffect(() => {
     setSelectedPreset(defaultBgmPreset);
@@ -128,6 +133,97 @@ export function TopNav({
             </span>
           )}
 
+          {/* Theme & Color Scheme Switcher */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => {
+                setShowThemeMenu((v) => !v);
+                setShowBgmMenu(false);
+              }}
+              title="Customize Theme & Color Scheme"
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition ${
+                showThemeMenu
+                  ? 'border-indigo-200 bg-indigo-50 text-indigo-700'
+                  : 'border-stone-200 bg-white text-slate-600 hover:bg-stone-50'
+              }`}
+            >
+              <Palette className="h-4 w-4 text-indigo-500" />
+              <span className="hidden lg:inline">Theme</span>
+            </button>
+
+            {showThemeMenu && (
+              <div className="absolute right-0 mt-2 w-72 rounded-2xl border border-stone-200 bg-white p-3.5 shadow-xl shadow-slate-900/10">
+                <div className="mb-2.5 flex items-center justify-between">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                    Surface Theme
+                  </span>
+                  <button
+                    type="button"
+                    onClick={resetTheme}
+                    className="text-[11px] font-semibold text-indigo-600 hover:underline"
+                  >
+                    Reset
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 gap-1.5">
+                  {SURFACE_THEMES.map((item) => {
+                    const active = surface === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => setSurface(item.id)}
+                        className={`flex items-center gap-2 rounded-xl border px-2.5 py-2 text-left transition ${
+                          active
+                            ? 'border-indigo-400 bg-indigo-50/70 text-indigo-900'
+                            : 'border-stone-200 bg-white text-slate-700 hover:bg-stone-50'
+                        }`}
+                      >
+                        <span
+                          className="h-4 w-4 shrink-0 rounded-full border"
+                          style={{ backgroundColor: item.swatch, borderColor: item.ring }}
+                        />
+                        <span className="truncate text-xs font-semibold">{item.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="mb-2 mt-3.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  Accent Color Scheme
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {ACCENT_SCHEMES.map((item) => {
+                    const active = accent === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => setAccent(item.id)}
+                        title={item.description}
+                        className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold transition ${
+                          active
+                            ? 'border-indigo-400 bg-indigo-50 text-indigo-800'
+                            : 'border-stone-200 bg-white text-slate-600 hover:bg-stone-50'
+                        }`}
+                      >
+                        <span
+                          className="flex h-3.5 w-3.5 items-center justify-center rounded-full text-white"
+                          style={{ backgroundColor: item.swatch }}
+                        >
+                          {active && <Check className="h-2.5 w-2.5" />}
+                        </span>
+                        {item.label.split(' ')[0]}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+
           {/* Interactive Guide & Help Button */}
           {onOpenHelp && (
             <button
@@ -145,7 +241,10 @@ export function TopNav({
           <div className="relative">
             <button
               type="button"
-              onClick={() => setShowBgmMenu((v) => !v)}
+              onClick={() => {
+                setShowBgmMenu((v) => !v);
+                setShowThemeMenu(false);
+              }}
               title="Ambient Story BGM"
               className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition ${
                 bgmPlaying

@@ -5,6 +5,7 @@ import { LibraryDashboard } from './components/library/LibraryDashboard';
 import { HelpAssistantDrawer, WelcomeTourModal } from './components/modals/HelpAssistantDrawer';
 import { StoryWorkspace } from './components/workspace/StoryWorkspace';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { ThemeProvider } from './context/ThemeContext';
 
 const ONBOARDING_KEY = 'arckeeper_onboarding_seen_v1';
 
@@ -109,8 +110,10 @@ function ArcKeeperShell() {
 
 export default function App() {
   return (
-    <AuthProvider>
-      <ArcKeeperShell />
-    </AuthProvider>
+    <ThemeProvider>
+      <AuthProvider>
+        <ArcKeeperShell />
+      </AuthProvider>
+    </ThemeProvider>
   );
 }
