@@ -14,6 +14,7 @@ import {
   Image,
   ImagePlus,
   Layers,
+  Palette,
   Plus,
   Printer,
   Sparkles,
@@ -43,6 +44,7 @@ import {
   EDITORIAL_PASS_MODES,
   type EditorialPassMode,
 } from '../../engine/proofreader';
+import type { MediaAsset } from '../../storage/mediaVault';
 import type {
   BookChapter,
   BookFormat,
@@ -50,14 +52,17 @@ import type {
   PlotDirection,
   Story,
 } from '../../types/story';
+import { CoverDesignerModal } from '../modals/CoverDesignerModal';
 import { MangaStudioPanel } from './MangaStudioPanel';
 
 interface BookStudioTabProps {
   story: Story;
   episodes: EpisodeRecord[];
   chapters: BookChapter[];
+  mediaAssets?: MediaAsset[];
   resolveMediaSrc?: (ref?: string | null) => string | null;
   onUploadCover?: (file: File) => Promise<void>;
+  onSaveDesignedCover?: (dataUrl: string) => Promise<void>;
   onRemoveCover?: () => Promise<void>;
   onUploadChapterIllustration?: (chapter: BookChapter, file: File) => Promise<void>;
   onRemoveChapterIllustration?: (chapter: BookChapter) => Promise<void>;
@@ -69,8 +74,10 @@ export function BookStudioTab({
   story,
   episodes,
   chapters,
+  mediaAssets = [],
   resolveMediaSrc,
   onUploadCover,
+  onSaveDesignedCover,
   onRemoveCover,
   onUploadChapterIllustration,
   onRemoveChapterIllustration,
@@ -78,6 +85,7 @@ export function BookStudioTab({
   onDeleteChapter,
 }: BookStudioTabProps) {
   const [studioMode, setStudioMode] = useState<'prose' | 'manga'>('prose');
+  const [showCoverDesigner, setShowCoverDesigner] = useState(false);
 
   const availableVolumes = useMemo(() => {
     const set = new Set<number>(chapters.map((c) => c.volumeNumber ?? 1));
@@ -298,7 +306,7 @@ export function BookStudioTab({
       </div>
 
       {studioMode === 'manga' ? (
-        <MangaStudioPanel story={story} episodes={episodes} />
+        <MangaStudioPanel story={story} episodes={episodes} mediaAssets={mediaAssets} />
       ) : (
         <>
       {/* Top Grid: Adaptation Prompt Compiler (7 cols) + Multi-Format Book Exporter (5 cols) */}
@@ -873,7 +881,17 @@ export function BookStudioTab({
                         </div>
                       </div>
                     </div>
-                    <div className="flex shrink-0 items-center gap-1.5">
+                    <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                      {onSaveDesignedCover && (
+                        <button
+                          type="button"
+                          onClick={() => setShowCoverDesigner(true)}
+                          className="inline-flex items-center gap-1 rounded-lg bg-gradient-to-r from-indigo-600 to-sky-600 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:from-indigo-700 hover:to-sky-700"
+                        >
+                          <Palette className="h-3 w-3" />
+                          Design Cover
+                        </button>
+                      )}
                       <label className="cursor-pointer rounded-lg bg-indigo-50 px-2.5 py-1.5 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100">
                         {coverSrc ? 'Change' : 'Upload'}
                         <input
@@ -1322,6 +1340,18 @@ export function BookStudioTab({
         )}
       </section>
         </>
+      )}
+
+      {/* Book & Manga Cover Designer Studio Modal */}
+      {showCoverDesigner && onSaveDesignedCover && (
+        <CoverDesignerModal
+          story={story}
+          mediaAssets={mediaAssets}
+          defaultTemplate={format === 'web-novel' ? 'web-novel' : format === 'epic-novel' ? 'literary' : 'light-novel'}
+          defaultVolumeLabel={volumeFilter === 'all' ? 'VOL. 01' : `VOL. 0${volumeFilter}`}
+          onSaveCoverDataUrl={onSaveDesignedCover}
+          onClose={() => setShowCoverDesigner(false)}
+        />
       )}
     </div>
   );

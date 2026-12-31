@@ -9,6 +9,7 @@ import {
   FileArchive,
   FileCode2,
   ImagePlus,
+  Palette,
   Printer,
   Sparkles,
   Star,
@@ -25,14 +26,21 @@ import {
   type MangaReadingDirection,
   type MangaUploadedPage,
 } from '../../engine/mangaStudio';
+import { dataUrlToBinary, type MediaAsset } from '../../storage/mediaVault';
 import { createId, type EpisodeRecord, type PlotDirection, type Story } from '../../types/story';
+import { CoverDesignerModal } from '../modals/CoverDesignerModal';
 
 interface MangaStudioPanelProps {
   story: Story;
   episodes: EpisodeRecord[];
+  mediaAssets?: MediaAsset[];
 }
 
-export function MangaStudioPanel({ story, episodes }: MangaStudioPanelProps) {
+export function MangaStudioPanel({
+  story,
+  episodes,
+  mediaAssets = [],
+}: MangaStudioPanelProps) {
   const [volumeNumber, setVolumeNumber] = useState(1);
   const [totalPages, setTotalPages] = useState(10);
   const [batchSize, setBatchSize] = useState<2 | 3>(3);
@@ -50,6 +58,7 @@ export function MangaStudioPanel({ story, episodes }: MangaStudioPanelProps) {
   // Local browser-only page images ($0 cloud storage cost!)
   const [pages, setPages] = useState<MangaUploadedPage[]>([]);
   const [toast, setToast] = useState<string | null>(null);
+  const [showCoverDesigner, setShowCoverDesigner] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const turns = useMemo(
@@ -402,13 +411,23 @@ export function MangaStudioPanel({ story, episodes }: MangaStudioPanelProps) {
             <p className="mt-0.5 text-[11px] text-slate-500">
               PNG, JPG, or WebP · Reorder pages below before exporting
             </p>
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="mt-3 rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
-            >
-              Select Images
-            </button>
+            <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
+              >
+                Select Images
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowCoverDesigner(true)}
+                className="inline-flex items-center gap-1 rounded-xl border border-indigo-200 bg-white px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-50"
+              >
+                <Palette className="h-3.5 w-3.5" />
+                Design Manga Cover
+              </button>
+            </div>
             <input
               ref={fileInputRef}
               type="file"
@@ -555,6 +574,34 @@ export function MangaStudioPanel({ story, episodes }: MangaStudioPanelProps) {
           </div>
         </div>
       </section>
+
+      {showCoverDesigner && (
+        <CoverDesignerModal
+          story={story}
+          mediaAssets={mediaAssets}
+          defaultTemplate="manga"
+          defaultVolumeLabel={`VOL. ${String(volumeNumber).padStart(2, '0')}`}
+          primaryActionLabel="Add as Manga Volume Cover"
+          onSaveCoverDataUrl={async (dataUrl) => {
+            const bin = dataUrlToBinary(dataUrl);
+            if (!bin) return;
+            const coverPage: MangaUploadedPage = {
+              id: createId('pg'),
+              name: `vol${volumeNumber}-designed-cover.${bin.ext}`,
+              isCover: true,
+              dataUrl,
+              mimeType: bin.mimeType,
+              bytes: bin.bytes,
+            };
+            setPages((prev) => [
+              coverPage,
+              ...prev.map((p) => ({ ...p, isCover: false })),
+            ]);
+            notify(`Added designed Manga Volume ${volumeNumber} Cover!`);
+          }}
+          onClose={() => setShowCoverDesigner(false)}
+        />
+      )}
     </div>
   );
 }

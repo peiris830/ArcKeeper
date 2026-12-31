@@ -398,6 +398,7 @@ export function StoryWorkspace({
           story={story}
           episodes={episodes}
           chapters={chapters}
+          mediaAssets={media.assets}
           resolveMediaSrc={media.resolveSrc}
           onUploadCover={async (file) => {
             const { ref } = await media.uploadMedia(file, 'cover', story.id, `${story.blueprint.title} Cover`);
@@ -406,6 +407,19 @@ export function StoryWorkspace({
               blueprint: { ...prev.blueprint, coverImageUrl: ref },
             }));
             notify('Saved Book Cover art (embeds into EPUB & HTML exports)!');
+          }}
+          onSaveDesignedCover={async (dataUrl) => {
+            const { ref } = await media.saveDataUrl(
+              dataUrl,
+              'cover',
+              story.id,
+              `${story.blueprint.title} Designed Cover`
+            );
+            updateStory((prev) => ({
+              ...prev,
+              blueprint: { ...prev.blueprint, coverImageUrl: ref },
+            }));
+            notify('Saved designed cover (auto-embeds into EPUB, Web Book & PDF)!');
           }}
           onRemoveCover={async () => {
             if (story.blueprint.coverImageUrl) {

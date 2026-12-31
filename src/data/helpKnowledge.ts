@@ -322,7 +322,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       'Choose Volume #, Page Count (10 pages is the sweet spot), Batch Size (2–3 pages/turn), Art Finish (Full-Color, B&W Screentone, or Vertical Webtoon), and Reading Flow (RTL or LTR).',
       'Copy Turn 1 into Gemini to generate the full storyboard script, a Character Reference Sheet (locks faces & outfits), and the Volume Cover.',
       'In the same Gemini chat, run Turn 2, Turn 3, etc. (2–3 pages per batch) so character appearance and speech bubbles stay crisp and typo-free.',
-      'Download the generated images, drag-and-drop them into the Manga Volume Assembler on the right, mark the Cover, reorder pages if needed, and export .CBZ, Full-Bleed Manga PDF, or Interactive Manga Reader (.html)!',
+      'Download the generated images, drag-and-drop them into the Manga Volume Assembler on the right (or click "Design Manga Cover" to compose a custom Tankōbon cover with volume stamp!), reorder pages if needed, and export .CBZ, Full-Bleed Manga PDF, or Interactive Manga Reader (.html)!',
     ],
     followUpIds: ['book-studio', 'bgm-art'],
   },

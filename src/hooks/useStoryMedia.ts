@@ -4,6 +4,7 @@ import {
   extractVaultId,
   listStoryMedia,
   makeVaultRef,
+  saveMediaDataUrl,
   saveMediaFile,
   type MediaAsset,
   type MediaKind,
@@ -54,6 +55,27 @@ export function useStoryMedia(storyId: string) {
     [storyId]
   );
 
+  const saveDataUrl = useCallback(
+    async (
+      dataUrl: string,
+      kind: MediaKind,
+      targetId?: string,
+      caption?: string
+    ): Promise<{ asset: MediaAsset; ref: string }> => {
+      const asset = await saveMediaDataUrl(dataUrl, {
+        storyId,
+        kind,
+        targetId,
+        caption,
+        width: 1000,
+        height: 1500,
+      });
+      setAssets((prev) => [asset, ...prev.filter((a) => a.id !== asset.id)]);
+      return { asset, ref: makeVaultRef(asset.id) };
+    },
+    [storyId]
+  );
+
   const removeMedia = useCallback(async (refOrId?: string | null) => {
     if (!refOrId) return;
     const id = extractVaultId(refOrId) ?? refOrId;
@@ -67,6 +89,7 @@ export function useStoryMedia(storyId: string) {
     refresh,
     resolveSrc,
     uploadMedia,
+    saveDataUrl,
     removeMedia,
   };
 }
