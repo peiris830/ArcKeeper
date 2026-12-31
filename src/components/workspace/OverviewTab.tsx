@@ -46,10 +46,10 @@ export function OverviewTab({ story, onChange }: OverviewTabProps) {
   };
 
   return (
-    <div className="grid gap-6 lg:grid-cols-3">
+    <div className="grid gap-5 sm:gap-6 lg:grid-cols-3">
       {/* Main Blueprint Editor (2 cols) */}
-      <div className="space-y-6 lg:col-span-2">
-        <section className="rounded-2xl border border-stone-200 bg-white p-6 shadow-2xs">
+      <div className="min-w-0 space-y-6 lg:col-span-2">
+        <section className="rounded-2xl border border-stone-200 bg-white p-4 shadow-2xs sm:p-6">
           <h2 className="font-display text-base font-bold text-slate-900">Story Blueprint</h2>
           <p className="mt-0.5 text-xs text-slate-500">
             Core identity compiled at the top of every Launch and Resume prompt.
@@ -138,7 +138,7 @@ export function OverviewTab({ story, onChange }: OverviewTabProps) {
       </div>
 
       {/* Right Rail: AI Director Controls & Art Prompt */}
-      <div className="space-y-6">
+      <div className="min-w-0 space-y-6">
         <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-2xs">
           <div className="flex items-center gap-2">
             <Sparkles className="h-4 w-4 text-indigo-600" />

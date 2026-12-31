@@ -260,34 +260,34 @@ export function SlashCommandsTab({ story, onChange }: SlashCommandsTabProps) {
         {filtered.map((cmd) => (
           <div
             key={cmd.id}
-            className={`rounded-2xl border p-4 transition ${
+            className={`min-w-0 overflow-hidden rounded-2xl border p-4 transition ${
               cmd.enabled
                 ? 'border-stone-200 bg-white shadow-2xs'
                 : 'border-stone-200/60 bg-stone-50/70 opacity-70'
             }`}
           >
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex min-w-0 flex-1 items-center gap-2">
                 <input
                   type="checkbox"
                   checked={cmd.enabled}
                   onChange={() => toggleCommand(cmd.id)}
-                  className="h-4 w-4 rounded border-stone-300 accent-indigo-600"
+                  className="h-4 w-4 shrink-0 rounded border-stone-300 accent-indigo-600"
                 />
                 <input
                   type="text"
                   value={cmd.command}
                   onChange={(e) => updateCommand(cmd.id, { command: e.target.value })}
-                  className="w-36 rounded-lg bg-indigo-50/80 px-2.5 py-0.5 font-mono text-xs font-bold text-indigo-700 focus:bg-white focus:outline-none focus:ring-1 focus:ring-indigo-300"
+                  className="min-w-0 flex-1 max-w-[140px] rounded-lg bg-indigo-50/80 px-2 py-0.5 font-mono text-xs font-bold text-indigo-700 focus:bg-white focus:outline-none focus:ring-1 focus:ring-indigo-300"
                 />
-                <span className="rounded-full bg-stone-100 px-2 py-0.5 text-[10px] font-semibold uppercase text-slate-500">
+                <span className="shrink-0 rounded-full bg-stone-100 px-2 py-0.5 text-[10px] font-semibold uppercase text-slate-500">
                   {cmd.category}
                 </span>
               </div>
               <button
                 type="button"
                 onClick={() => removeCommand(cmd.id)}
-                className="rounded-lg p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                className="shrink-0 rounded-lg p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
               >
                 <Trash2 className="h-3.5 w-3.5" />
               </button>

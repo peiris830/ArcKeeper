@@ -174,9 +174,9 @@ export function BookStudioTab({ story, episodes, onChange }: BookStudioTabProps)
   return (
     <div className="space-y-6">
       {/* Top Grid: Adaptation Prompt Compiler (7 cols) + Multi-Format Book Exporter (5 cols) */}
-      <div className="grid gap-6 lg:grid-cols-12">
+      <div className="grid gap-5 sm:gap-6 lg:grid-cols-12">
         {/* Left: Varying Plot Direction & Format Studio */}
-        <section className="space-y-5 rounded-2xl border border-stone-200 bg-white p-6 shadow-2xs lg:col-span-7">
+        <section className="min-w-0 space-y-5 rounded-2xl border border-stone-200 bg-white p-4 shadow-2xs sm:p-6 lg:col-span-7">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <div className="flex items-center gap-2">
@@ -357,7 +357,7 @@ export function BookStudioTab({ story, episodes, onChange }: BookStudioTabProps)
         </section>
 
         {/* Right: Multi-Format Instant Book Exporter */}
-        <section className="flex flex-col justify-between space-y-5 rounded-2xl border border-stone-200 bg-white p-6 shadow-2xs lg:col-span-5">
+        <section className="flex min-w-0 flex-col justify-between space-y-5 rounded-2xl border border-stone-200 bg-white p-4 shadow-2xs sm:p-6 lg:col-span-5">
           <div className="space-y-4">
             <div>
               <div className="flex items-center gap-2">

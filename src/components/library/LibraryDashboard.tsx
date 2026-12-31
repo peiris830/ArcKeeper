@@ -89,7 +89,7 @@ export function LibraryDashboard({ onOpenStory }: LibraryDashboardProps) {
   });
 
   return (
-    <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
+    <main className="mx-auto max-w-7xl px-3.5 py-5 sm:px-6 sm:py-8">
       {/* Local Preview Banner */}
       {mode === 'local' && (
         <div className="mb-6 flex flex-col justify-between gap-3 rounded-2xl border border-sky-200/80 bg-gradient-to-r from-sky-50/90 via-white to-indigo-50/70 px-4 py-3 text-sm text-slate-700 sm:flex-row sm:items-center">
@@ -131,11 +131,11 @@ export function LibraryDashboard({ onOpenStory }: LibraryDashboardProps) {
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center sm:gap-2.5">
             <button
               type="button"
               onClick={() => void handleLoadSovereign()}
-              className="inline-flex items-center gap-2 rounded-2xl bg-gradient-to-r from-indigo-600 to-sky-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-indigo-200 transition hover:from-indigo-700 hover:to-sky-700"
+              className="col-span-2 inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-indigo-600 to-sky-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-indigo-200 transition hover:from-indigo-700 hover:to-sky-700 sm:col-span-1"
             >
               <Wand2 className="h-4 w-4" />
               Load Starter Template
@@ -144,28 +144,28 @@ export function LibraryDashboard({ onOpenStory }: LibraryDashboardProps) {
             <button
               type="button"
               onClick={() => setShowTemplates((v) => !v)}
-              className="inline-flex items-center gap-1.5 rounded-2xl border border-stone-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:border-indigo-200 hover:bg-indigo-50/50 hover:text-indigo-700"
+              className="inline-flex items-center justify-center gap-1.5 rounded-2xl border border-stone-200 bg-white px-3 py-2.5 text-xs font-semibold text-slate-700 transition hover:border-indigo-200 hover:bg-indigo-50/50 hover:text-indigo-700 sm:px-4 sm:text-sm"
             >
-              <Compass className="h-4 w-4" />
+              <Compass className="h-4 w-4 shrink-0" />
               More Worlds
             </button>
 
             <button
               type="button"
               onClick={() => void handleCreateBlank()}
-              className="inline-flex items-center gap-1.5 rounded-2xl border border-stone-200 bg-stone-50 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-stone-100"
+              className="inline-flex items-center justify-center gap-1.5 rounded-2xl border border-stone-200 bg-stone-50 px-3 py-2.5 text-xs font-semibold text-slate-700 transition hover:bg-stone-100 sm:px-4 sm:text-sm"
             >
-              <BookPlus className="h-4 w-4" />
-              New Blank Story
+              <BookPlus className="h-4 w-4 shrink-0" />
+              New Story
             </button>
 
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="inline-flex items-center gap-1.5 rounded-2xl border border-stone-200 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-600 transition hover:border-indigo-200 hover:text-indigo-700"
+              className="col-span-2 inline-flex items-center justify-center gap-1.5 rounded-2xl border border-stone-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-600 transition hover:border-indigo-200 hover:text-indigo-700 sm:col-span-1 sm:py-2.5 sm:text-sm"
             >
-              <FileUp className="h-4 w-4" />
-              Import JSON
+              <FileUp className="h-4 w-4 shrink-0" />
+              Import JSON Backup
             </button>
             <input
               ref={fileInputRef}

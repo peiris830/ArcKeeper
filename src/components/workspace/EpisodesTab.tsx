@@ -73,9 +73,9 @@ export function EpisodesTab({
   };
 
   return (
-    <div className="grid gap-6 lg:grid-cols-12">
+    <div className="grid gap-5 sm:gap-6 lg:grid-cols-12">
       {/* Left: Episode Archive (7 cols) */}
-      <section className="space-y-4 lg:col-span-7">
+      <section className="min-w-0 space-y-4 lg:col-span-7">
         <div className="flex items-center justify-between rounded-2xl border border-stone-200 bg-white px-5 py-3.5 shadow-2xs">
           <div className="flex items-center gap-2">
             <BookOpen className="h-4 w-4 text-indigo-600" />
@@ -248,7 +248,7 @@ export function EpisodesTab({
       </section>
 
       {/* Right: Save Snapshots & Rollback History (5 cols) */}
-      <section className="space-y-4 lg:col-span-5">
+      <section className="min-w-0 space-y-4 lg:col-span-5">
         <div className="rounded-2xl border border-stone-200 bg-white p-5 shadow-2xs">
           <div className="flex items-center gap-2">
             <History className="h-4 w-4 text-sky-600" />

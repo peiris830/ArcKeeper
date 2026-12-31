@@ -52,7 +52,7 @@ export function StoryCard({
   };
 
   return (
-    <article className="group flex flex-col justify-between rounded-2xl border border-stone-200/90 bg-white p-5 shadow-xs transition hover:-translate-y-0.5 hover:border-indigo-200 hover:shadow-md hover:shadow-indigo-100/50">
+    <article className="group flex min-w-0 flex-col justify-between overflow-hidden rounded-2xl border border-stone-200/90 bg-white p-4 shadow-xs transition hover:-translate-y-0.5 hover:border-indigo-200 hover:shadow-md hover:shadow-indigo-100/50 sm:p-5">
       <div>
         {/* Top badges */}
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">

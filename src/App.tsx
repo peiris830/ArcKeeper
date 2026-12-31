@@ -49,7 +49,7 @@ function ArcKeeperShell() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-alabaster text-slate-800">
+    <div className="flex min-h-screen flex-col overflow-x-clip bg-alabaster text-slate-800">
       <TopNav
         activeStoryTitle={activeStoryId ? activeTitle : undefined}
         onBackToLibrary={() => {
@@ -80,7 +80,7 @@ function ArcKeeperShell() {
         )}
       </div>
 
-      <footer className="border-t border-stone-200/70 bg-white/60 py-4 text-center text-[11px] text-slate-400">
+      <footer className="border-t border-stone-200/70 bg-white/60 px-4 pb-20 pt-4 text-center text-[11px] text-slate-400 sm:pb-4">
         ArcKeeper — Independent interactive light-novel &amp; anime RPG studio. Zero LLM API keys
         required. Not affiliated with Google or Anthropic.
       </footer>
@@ -90,7 +90,7 @@ function ArcKeeperShell() {
         type="button"
         onClick={() => setShowHelpDrawer(true)}
         title="Open ArcKeeper Guide & Help Bot"
-        className="fixed bottom-5 right-5 z-40 inline-flex items-center gap-2 rounded-full border border-indigo-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-indigo-700 shadow-lg shadow-indigo-100/80 transition hover:-translate-y-0.5 hover:bg-indigo-600 hover:text-white"
+        className="fixed bottom-4 right-4 z-40 inline-flex items-center gap-2 rounded-full border border-indigo-200 bg-white p-3 text-xs font-semibold text-indigo-700 shadow-lg shadow-indigo-100/80 transition hover:-translate-y-0.5 hover:bg-indigo-600 hover:text-white sm:bottom-5 sm:right-5 sm:px-3.5 sm:py-2.5"
       >
         <HelpCircle className="h-4 w-4" />
         <span className="hidden sm:inline">Need Help?</span>

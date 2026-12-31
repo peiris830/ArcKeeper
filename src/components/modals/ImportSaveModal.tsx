@@ -207,10 +207,10 @@ export function ImportSaveModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/35 p-4 backdrop-blur-xs">
-      <div className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-3xl border border-stone-200 bg-white shadow-2xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/35 p-2 backdrop-blur-xs sm:p-4">
+      <div className="flex max-h-[94dvh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-2xl sm:max-h-[92vh] sm:rounded-3xl">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-stone-200 px-6 py-4">
+        <div className="flex items-center justify-between border-b border-stone-200 px-4 py-3 sm:px-6 sm:py-4">
           <div className="flex items-center gap-2.5">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
               <FileJson className="h-5 w-5" />
@@ -235,9 +235,9 @@ export function ImportSaveModal({
         </div>
 
         {/* Body */}
-        <div className="grid flex-1 gap-5 overflow-auto bg-[#FAF9F6] p-6 lg:grid-cols-2">
+        <div className="grid min-h-0 flex-1 gap-4 overflow-auto bg-[#FAF9F6] p-4 sm:gap-5 sm:p-6 lg:grid-cols-2">
           {/* Left: Paste Area */}
-          <div className="flex flex-col">
+          <div className="flex min-w-0 flex-col">
             <div className="mb-2 flex items-center justify-between gap-2">
               <span className="text-xs font-bold text-slate-700">
                 Paste `/save` Output (Raw or ```json Fenced)
@@ -271,7 +271,7 @@ export function ImportSaveModal({
           </div>
 
           {/* Right: Validation & Diff Preview */}
-          <div className="flex flex-col space-y-3 overflow-auto">
+          <div className="flex min-w-0 flex-col space-y-3 overflow-auto">
             <div className="text-xs font-bold text-slate-700">Validation &amp; Diff Preview</div>
 
             {!rawInput.trim() ? (
@@ -356,7 +356,7 @@ export function ImportSaveModal({
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-between gap-3 border-t border-stone-200 bg-white px-6 py-4">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-stone-200 bg-white px-4 py-3 sm:px-6 sm:py-4">
           <span className="text-xs text-slate-500">
             Commits cleanly to your story and stores a timestamped rollback checkpoint.
           </span>

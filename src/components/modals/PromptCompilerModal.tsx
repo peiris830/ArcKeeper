@@ -61,10 +61,10 @@ export function PromptCompilerModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/35 p-4 backdrop-blur-xs">
-      <div className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-stone-200 bg-white shadow-2xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/35 p-2 backdrop-blur-xs sm:p-4">
+      <div className="flex max-h-[94dvh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-2xl sm:max-h-[90vh] sm:rounded-3xl">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-stone-200 px-6 py-4">
+        <div className="flex items-center justify-between border-b border-stone-200 px-4 py-3 sm:px-6 sm:py-4">
           <div className="flex items-center gap-2.5">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
               <Sparkles className="h-5 w-5" />
@@ -88,7 +88,7 @@ export function PromptCompilerModal({
         </div>
 
         {/* Controls */}
-        <div className="space-y-3 border-b border-stone-100 bg-[#FAF9F6] px-6 py-4">
+        <div className="space-y-3 border-b border-stone-100 bg-[#FAF9F6] px-4 py-3 sm:px-6 sm:py-4">
           {/* Mode Switch */}
           <div className="grid gap-2.5 sm:grid-cols-2">
             <button
@@ -204,14 +204,14 @@ export function PromptCompilerModal({
         </div>
 
         {/* Compiled Prompt Preview */}
-        <div className="flex-1 overflow-auto bg-slate-50 p-5">
-          <pre className="whitespace-pre-wrap rounded-2xl border border-stone-200 bg-white p-4 font-mono text-xs leading-relaxed text-slate-800 shadow-2xs">
+        <div className="min-h-0 flex-1 overflow-auto bg-slate-50 p-3 sm:p-5">
+          <pre className="break-words whitespace-pre-wrap rounded-2xl border border-stone-200 bg-white p-3.5 font-mono text-[11px] leading-relaxed text-slate-800 shadow-2xs sm:p-4 sm:text-xs">
             {compiled}
           </pre>
         </div>
 
         {/* Footer */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-stone-200 bg-white px-6 py-4">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-stone-200 bg-white px-4 py-3 sm:px-6 sm:py-4">
           <p className="text-xs text-slate-500">
             Tip: At the end of your session, type{' '}
             <code className="rounded bg-stone-100 px-1.5 py-0.5 font-semibold text-indigo-700">

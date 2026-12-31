@@ -69,13 +69,14 @@ export function TopNav({
 
   return (
     <header className="sticky top-0 z-30 border-b border-stone-200/80 bg-white/85 backdrop-blur-md">
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
-        <div className="flex min-w-0 items-center gap-3">
+      <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-2.5 sm:gap-3 sm:px-6 sm:py-3">
+        <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
           {activeStoryTitle && onBackToLibrary ? (
             <button
               type="button"
               onClick={onBackToLibrary}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-stone-50 px-3 py-1.5 text-sm font-medium text-slate-700 transition hover:border-indigo-200 hover:bg-indigo-50/70 hover:text-indigo-700"
+              title="Back to Library"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-stone-200 bg-stone-50 px-2.5 py-1.5 text-sm font-medium text-slate-700 transition hover:border-indigo-200 hover:bg-indigo-50/70 hover:text-indigo-700 sm:px-3"
             >
               <ArrowLeft className="h-4 w-4" />
               <span className="hidden sm:inline">Library</span>
@@ -85,16 +86,16 @@ export function TopNav({
           <button
             type="button"
             onClick={onBackToLibrary}
-            className="flex min-w-0 items-center gap-2.5 text-left"
+            className="flex min-w-0 items-center gap-2 text-left sm:gap-2.5"
           >
             <img
               src={`${import.meta.env.BASE_URL}favicon.svg`}
               alt="ArcKeeper logo"
-              className="h-9 w-9 shrink-0 rounded-xl shadow-sm shadow-indigo-200"
+              className="h-8 w-8 shrink-0 rounded-xl shadow-sm shadow-indigo-200 sm:h-9 sm:w-9"
             />
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
-                <span className="font-display text-lg font-bold tracking-tight text-slate-900">
+                <span className="truncate font-display text-base font-bold tracking-tight text-slate-900 sm:text-lg">
                   ArcKeeper
                 </span>
                 <span className="hidden rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-600 sm:inline-flex sm:items-center sm:gap-1">
@@ -103,7 +104,9 @@ export function TopNav({
                 </span>
               </div>
               {activeStoryTitle ? (
-                <p className="truncate text-xs font-medium text-slate-500">{activeStoryTitle}</p>
+                <p className="truncate text-[11px] font-medium text-slate-500 sm:text-xs">
+                  {activeStoryTitle}
+                </p>
               ) : (
                 <p className="hidden text-xs text-slate-500 sm:block">
                   Light-Novel &amp; Anime RPG Sync Studio
@@ -113,7 +116,7 @@ export function TopNav({
           </button>
         </div>
 
-        <div className="flex items-center gap-2 sm:gap-3">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
           {/* Save indicator */}
           {savingState && savingState !== 'idle' && (
             <span
@@ -142,7 +145,7 @@ export function TopNav({
                 setShowBgmMenu(false);
               }}
               title="Customize Theme & Color Scheme"
-              className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition ${
+              className={`inline-flex items-center gap-1.5 rounded-xl border p-2 text-xs font-medium transition sm:px-2.5 sm:py-1.5 ${
                 showThemeMenu
                   ? 'border-indigo-200 bg-indigo-50 text-indigo-700'
                   : 'border-stone-200 bg-white text-slate-600 hover:bg-stone-50'
@@ -153,7 +156,7 @@ export function TopNav({
             </button>
 
             {showThemeMenu && (
-              <div className="absolute right-0 mt-2 w-72 rounded-2xl border border-stone-200 bg-white p-3.5 shadow-xl shadow-slate-900/10">
+              <div className="fixed left-3 right-3 top-14 z-50 rounded-2xl border border-stone-200 bg-white p-3.5 shadow-xl shadow-slate-900/15 sm:absolute sm:left-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-72">
                 <div className="mb-2.5 flex items-center justify-between">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                     Surface Theme
@@ -224,13 +227,13 @@ export function TopNav({
             )}
           </div>
 
-          {/* Interactive Guide & Help Button */}
+          {/* Interactive Guide & Help Button (hidden on very narrow phones since floating button is visible) */}
           {onOpenHelp && (
             <button
               type="button"
               onClick={onOpenHelp}
               title="Open ArcKeeper Guide & Help Bot"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:border-indigo-200 hover:bg-indigo-50/70 hover:text-indigo-700"
+              className="hidden items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:border-indigo-200 hover:bg-indigo-50/70 hover:text-indigo-700 sm:inline-flex"
             >
               <HelpCircle className="h-4 w-4 text-indigo-500" />
               <span className="hidden md:inline">Guide</span>
@@ -246,7 +249,7 @@ export function TopNav({
                 setShowThemeMenu(false);
               }}
               title="Ambient Story BGM"
-              className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition ${
+              className={`inline-flex items-center gap-1.5 rounded-xl border p-2 text-xs font-medium transition sm:px-2.5 sm:py-1.5 ${
                 bgmPlaying
                   ? 'border-indigo-200 bg-indigo-50 text-indigo-700'
                   : 'border-stone-200 bg-white text-slate-600 hover:bg-stone-50'
@@ -261,7 +264,7 @@ export function TopNav({
             </button>
 
             {showBgmMenu && (
-              <div className="absolute right-0 mt-2 w-64 rounded-2xl border border-stone-200 bg-white p-3 shadow-xl shadow-slate-200/60">
+              <div className="fixed left-3 right-3 top-14 z-50 rounded-2xl border border-stone-200 bg-white p-3 shadow-xl shadow-slate-900/15 sm:absolute sm:left-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-64">
                 <div className="mb-2 flex items-center justify-between">
                   <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
                     Isekai Mood Soundscape
@@ -301,7 +304,10 @@ export function TopNav({
 
           {/* Storage / Sync Mode Pill */}
           {mode === 'cloud' ? (
-            <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50/80 px-2.5 py-1 text-xs font-medium text-emerald-700">
+            <div
+              title="Firestore Cloud Sync Active"
+              className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50/80 p-1.5 text-xs font-medium text-emerald-700 sm:px-2.5 sm:py-1"
+            >
               <Cloud className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">Firestore Sync</span>
             </div>
@@ -311,10 +317,10 @@ export function TopNav({
               onClick={isFirebaseConfigured ? exitLocalPreview : undefined}
               title={
                 isFirebaseConfigured
-                  ? 'Click to sign in with Google for Cloud Sync'
+                  ? 'Local Preview Mode — click Google Sign-In for Cloud Sync'
                   : 'Configure .env.local Firebase keys to enable Cloud Sync'
               }
-              className="inline-flex items-center gap-1.5 rounded-full border border-sky-200 bg-sky-50/80 px-2.5 py-1 text-xs font-medium text-sky-700"
+              className="inline-flex items-center gap-1.5 rounded-full border border-sky-200 bg-sky-50/80 p-1.5 text-xs font-medium text-sky-700 sm:px-2.5 sm:py-1"
             >
               <HardDrive className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">Local Preview</span>
@@ -323,7 +329,7 @@ export function TopNav({
 
           {/* Auth Controls */}
           {user ? (
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5 sm:gap-2">
               {user.photoURL ? (
                 <img
                   src={user.photoURL}
@@ -339,7 +345,7 @@ export function TopNav({
                 type="button"
                 onClick={() => void signOut()}
                 title="Sign out"
-                className="inline-flex items-center gap-1 rounded-xl border border-stone-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600"
+                className="inline-flex items-center gap-1 rounded-xl border border-stone-200 bg-white p-2 text-xs font-medium text-slate-600 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 sm:px-2.5 sm:py-1.5"
               >
                 <LogOut className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline">Sign out</span>
@@ -349,10 +355,11 @@ export function TopNav({
             <button
               type="button"
               onClick={() => void signInWithGoogle()}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-indigo-700"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-2.5 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-indigo-700 sm:px-3 sm:py-1.5"
             >
               <LogIn className="h-3.5 w-3.5" />
-              Google Sign-In
+              <span className="sm:hidden">Sign In</span>
+              <span className="hidden sm:inline">Google Sign-In</span>
             </button>
           ) : null}
         </div>

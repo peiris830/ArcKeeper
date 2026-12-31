@@ -159,8 +159,8 @@ export function CharacterHudTab({ story, onChange }: CharacterHudTabProps) {
   return (
     <div className="space-y-6">
       {/* Top Row: Protagonist Profile + Live HUD */}
-      <div className="grid gap-6 lg:grid-cols-2">
-        <section className="rounded-2xl border border-stone-200 bg-white p-6 shadow-2xs">
+      <div className="grid gap-5 sm:gap-6 lg:grid-cols-2">
+        <section className="min-w-0 rounded-2xl border border-stone-200 bg-white p-4 shadow-2xs sm:p-6">
           <div className="flex items-center justify-between">
             <h2 className="font-display text-base font-bold text-slate-900">Protagonist Sheet</h2>
             <div className="flex items-center gap-2 rounded-xl bg-indigo-50 px-3 py-1">
@@ -262,7 +262,7 @@ export function CharacterHudTab({ story, onChange }: CharacterHudTabProps) {
         </section>
 
         {/* Live RPG HUD & World Atmosphere */}
-        <section className="rounded-2xl border border-stone-200 bg-white p-6 shadow-2xs">
+        <section className="min-w-0 rounded-2xl border border-stone-200 bg-white p-4 shadow-2xs sm:p-6">
           <div className="flex items-center justify-between">
             <h2 className="font-display text-base font-bold text-slate-900">
               Live HUD &amp; Scene State
@@ -395,7 +395,7 @@ export function CharacterHudTab({ story, onChange }: CharacterHudTabProps) {
           </div>
 
           {/* Atmosphere (Mood / Time / Weather) */}
-          <div className="mt-3 grid grid-cols-3 gap-2">
+          <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
             <label className="block">
               <span className="text-[11px] font-medium text-slate-500">Mood</span>
               <input
@@ -446,7 +446,7 @@ export function CharacterHudTab({ story, onChange }: CharacterHudTabProps) {
       </div>
 
       {/* Core Stats with Auto-Calculated d20 Modifiers & Instant Dice Roller */}
-      <section className="rounded-2xl border border-stone-200 bg-white p-6 shadow-2xs">
+      <section className="min-w-0 rounded-2xl border border-stone-200 bg-white p-4 shadow-2xs sm:p-6">
         <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
           <div>
             <h2 className="font-display text-base font-bold text-slate-900">
@@ -457,13 +457,13 @@ export function CharacterHudTab({ story, onChange }: CharacterHudTabProps) {
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex w-full items-center gap-2 sm:w-auto">
             <input
               type="text"
               value={newStatName}
               onChange={(e) => setNewStatName(e.target.value)}
               placeholder="Add stat (e.g. AURA)"
-              className="w-40 rounded-xl border border-stone-200 bg-[#FAF9F6] px-3 py-1.5 text-xs uppercase focus:border-indigo-400 focus:bg-white focus:outline-none"
+              className="min-w-0 flex-1 rounded-xl border border-stone-200 bg-[#FAF9F6] px-3 py-1.5 text-xs uppercase focus:border-indigo-400 focus:bg-white focus:outline-none sm:w-40 sm:flex-none"
             />
             <button
               type="button"
@@ -559,9 +559,9 @@ export function CharacterHudTab({ story, onChange }: CharacterHudTabProps) {
       </section>
 
       {/* Bound Authorities / Skills + Inventory */}
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid gap-5 sm:gap-6 lg:grid-cols-2">
         {/* Bound Authorities & Skills */}
-        <section className="rounded-2xl border border-stone-200 bg-white p-6 shadow-2xs">
+        <section className="min-w-0 rounded-2xl border border-stone-200 bg-white p-4 shadow-2xs sm:p-6">
           <div className="mb-4 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Sparkles className="h-4 w-4 text-indigo-600" />
@@ -597,20 +597,22 @@ export function CharacterHudTab({ story, onChange }: CharacterHudTabProps) {
                       onChange={(e) => updateAbility(ab.id, { name: e.target.value })}
                       className="min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-1 py-0.5 text-sm font-bold text-slate-900 focus:border-indigo-300 focus:bg-white focus:outline-none"
                     />
-                    <input
-                      type="text"
-                      value={ab.tier}
-                      onChange={(e) => updateAbility(ab.id, { tier: e.target.value })}
-                      placeholder="Tier"
-                      className="w-32 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-center text-[11px] font-semibold text-indigo-700 focus:bg-white focus:outline-none"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => removeAbility(ab.id)}
-                      className="rounded-lg p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="text"
+                        value={ab.tier}
+                        onChange={(e) => updateAbility(ab.id, { tier: e.target.value })}
+                        placeholder="Tier"
+                        className="w-28 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-center text-[11px] font-semibold text-indigo-700 focus:bg-white focus:outline-none sm:w-32"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => removeAbility(ab.id)}
+                        className="rounded-lg p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   </div>
                   <div className="mt-2 flex items-center gap-2">
                     <span className="text-[11px] font-medium text-slate-400">Cost:</span>
@@ -635,7 +637,7 @@ export function CharacterHudTab({ story, onChange }: CharacterHudTabProps) {
         </section>
 
         {/* Inventory */}
-        <section className="rounded-2xl border border-stone-200 bg-white p-6 shadow-2xs">
+        <section className="min-w-0 rounded-2xl border border-stone-200 bg-white p-4 shadow-2xs sm:p-6">
           <div className="mb-4 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Backpack className="h-4 w-4 text-sky-600" />
@@ -664,59 +666,70 @@ export function CharacterHudTab({ story, onChange }: CharacterHudTabProps) {
                   key={item.id}
                   className="rounded-xl border border-stone-200/80 bg-[#FAF9F6] p-3.5"
                 >
-                  <div className="flex flex-wrap items-center gap-2">
-                    <input
-                      type="text"
-                      value={item.name}
-                      onChange={(e) => updateItem(item.id, { name: e.target.value })}
-                      className="min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-1 py-0.5 text-sm font-semibold text-slate-900 focus:border-sky-300 focus:bg-white focus:outline-none"
-                    />
-                    <input
-                      type="text"
-                      value={item.category ?? ''}
-                      onChange={(e) => updateItem(item.id, { category: e.target.value })}
-                      placeholder="Category"
-                      className="w-24 rounded-lg border border-stone-200 bg-white px-2 py-0.5 text-[11px] text-slate-600"
-                    />
-                    <div className="flex items-center rounded-lg border border-stone-200 bg-white">
+                  <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+                    <div className="flex min-w-0 flex-1 items-center gap-2">
+                      <input
+                        type="text"
+                        value={item.name}
+                        onChange={(e) => updateItem(item.id, { name: e.target.value })}
+                        className="min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-1 py-0.5 text-sm font-semibold text-slate-900 focus:border-sky-300 focus:bg-white focus:outline-none"
+                      />
                       <button
                         type="button"
-                        onClick={() =>
-                          updateItem(item.id, { quantity: Math.max(1, item.quantity - 1) })
-                        }
-                        className="px-2 py-0.5 text-xs font-bold text-slate-500 hover:text-slate-900"
+                        onClick={() => removeItem(item.id)}
+                        className="shrink-0 rounded-lg p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600 sm:hidden"
                       >
-                        -
-                      </button>
-                      <span className="px-1.5 font-mono text-xs font-semibold text-slate-800">
-                        {item.quantity}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => updateItem(item.id, { quantity: item.quantity + 1 })}
-                        className="px-2 py-0.5 text-xs font-bold text-slate-500 hover:text-slate-900"
-                      >
-                        +
+                        <Trash2 className="h-3.5 w-3.5" />
                       </button>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => updateItem(item.id, { equipped: !item.equipped })}
-                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition ${
-                        item.equipped
-                          ? 'bg-emerald-100 text-emerald-700'
-                          : 'bg-stone-200/70 text-slate-500 hover:bg-stone-200'
-                      }`}
-                    >
-                      {item.equipped ? 'Equipped' : 'Stored'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => removeItem(item.id)}
-                      className="rounded-lg p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <input
+                        type="text"
+                        value={item.category ?? ''}
+                        onChange={(e) => updateItem(item.id, { category: e.target.value })}
+                        placeholder="Category"
+                        className="w-24 rounded-lg border border-stone-200 bg-white px-2 py-0.5 text-[11px] text-slate-600"
+                      />
+                      <div className="flex items-center rounded-lg border border-stone-200 bg-white">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateItem(item.id, { quantity: Math.max(1, item.quantity - 1) })
+                          }
+                          className="px-2 py-0.5 text-xs font-bold text-slate-500 hover:text-slate-900"
+                        >
+                          -
+                        </button>
+                        <span className="px-1.5 font-mono text-xs font-semibold text-slate-800">
+                          {item.quantity}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => updateItem(item.id, { quantity: item.quantity + 1 })}
+                          className="px-2 py-0.5 text-xs font-bold text-slate-500 hover:text-slate-900"
+                        >
+                          +
+                        </button>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => updateItem(item.id, { equipped: !item.equipped })}
+                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition ${
+                          item.equipped
+                            ? 'bg-emerald-100 text-emerald-700'
+                            : 'bg-stone-200/70 text-slate-500 hover:bg-stone-200'
+                        }`}
+                      >
+                        {item.equipped ? 'Equipped' : 'Stored'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => removeItem(item.id)}
+                        className="hidden rounded-lg p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600 sm:inline-flex"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   </div>
                   <input
                     type="text"
