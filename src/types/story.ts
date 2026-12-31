@@ -169,6 +169,24 @@ export interface BookChapter {
   updatedAt: string;
 }
 
+export type MapPinType = 'city' | 'academy' | 'dungeon' | 'tavern' | 'landmark' | 'danger';
+
+export interface WorldMapPin {
+  id: string;
+  label: string;
+  x: number; // 0..100 percent
+  y: number; // 0..100 percent
+  pinType: MapPinType;
+  codexId?: string;
+  notes?: string;
+}
+
+export interface WorldMapData {
+  imageUrl?: string;
+  title?: string;
+  pins: WorldMapPin[];
+}
+
 export interface Story {
   id: string;
   blueprint: StoryBlueprint;
@@ -183,6 +201,7 @@ export interface Story {
   worldMemories: WorldMemory[];
   slashCommands: SlashCommand[];
   bookChapters?: BookChapter[];
+  worldMap?: WorldMapData;
   branchedFrom?: string;
   createdAt: string;
   updatedAt: string;

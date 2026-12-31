@@ -7,7 +7,7 @@
 
 import { createId } from '../types/story';
 
-export type MediaKind = 'cover' | 'portrait' | 'scene' | 'chapter';
+export type MediaKind = 'cover' | 'portrait' | 'scene' | 'chapter' | 'map';
 
 export interface MediaAsset {
   id: string;
@@ -105,7 +105,7 @@ export async function saveMediaFile(
   file: File,
   meta: { storyId: string; kind: MediaKind; targetId?: string; caption?: string }
 ): Promise<MediaAsset> {
-  const maxDim = meta.kind === 'portrait' ? 512 : 1280;
+  const maxDim = meta.kind === 'portrait' ? 512 : meta.kind === 'map' ? 1600 : 1280;
   const compressed = await compressImageFile(file, maxDim, meta.kind === 'portrait' ? 0.85 : 0.88);
   const asset: MediaAsset = {
     id: createId('img'),

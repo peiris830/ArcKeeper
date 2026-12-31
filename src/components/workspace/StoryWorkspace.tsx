@@ -344,6 +344,34 @@ export function StoryWorkspace({
               ),
             }));
           }}
+          onUploadMapImage={async (file) => {
+            const { ref } = await media.uploadMedia(
+              file,
+              'map',
+              story.id,
+              `${story.blueprint.title} World Map`
+            );
+            updateStory((prev) => ({
+              ...prev,
+              worldMap: {
+                title: prev.worldMap?.title ?? `${prev.blueprint.title} — World Map`,
+                pins: prev.worldMap?.pins ?? [],
+                imageUrl: ref,
+              },
+            }));
+            notify('Saved World Map image to local browser vault!');
+          }}
+          onRemoveMapImage={async () => {
+            if (story.worldMap?.imageUrl) {
+              await media.removeMedia(story.worldMap.imageUrl);
+            }
+            updateStory((prev) => ({
+              ...prev,
+              worldMap: prev.worldMap
+                ? { ...prev.worldMap, imageUrl: undefined }
+                : undefined,
+            }));
+          }}
         />
       )}
       {activeTab === 'episodes' && (

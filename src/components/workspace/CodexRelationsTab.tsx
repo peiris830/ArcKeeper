@@ -6,6 +6,7 @@ import {
   HeartHandshake,
   Layers,
   Lock,
+  Map as MapIcon,
   Network,
   Pin,
   Plus,
@@ -33,6 +34,7 @@ import {
 } from '../../types/story';
 import { WorldbuildingTemplateModal } from '../modals/WorldbuildingTemplateModal';
 import { RelationshipGraphPanel } from './RelationshipGraphPanel';
+import { WorldMapPanel } from './WorldMapPanel';
 
 interface CodexRelationsTabProps {
   story: Story;
@@ -40,9 +42,11 @@ interface CodexRelationsTabProps {
   resolveMediaSrc?: (ref?: string | null) => string | null;
   onUploadPortrait?: (charId: string, file: File) => Promise<void>;
   onRemovePortrait?: (charId: string, oldRef?: string) => Promise<void>;
+  onUploadMapImage?: (file: File) => Promise<void>;
+  onRemoveMapImage?: () => Promise<void>;
 }
 
-type SubView = 'characters' | 'graph' | 'factions' | 'codex' | 'memories';
+type SubView = 'characters' | 'graph' | 'map' | 'factions' | 'codex' | 'memories';
 
 const CODEX_CATEGORIES: CodexCategory[] = ALL_CODEX_CATEGORIES;
 
@@ -52,6 +56,8 @@ export function CodexRelationsTab({
   resolveMediaSrc,
   onUploadPortrait,
   onRemovePortrait,
+  onUploadMapImage,
+  onRemoveMapImage,
 }: CodexRelationsTabProps) {
   const [subView, setSubView] = useState<SubView>('characters');
   const [codexSearch, setCodexSearch] = useState('');
@@ -224,6 +230,11 @@ export function CodexRelationsTab({
               icon: Network,
             },
             {
+              id: 'map' as const,
+              label: `World Map (${story.worldMap?.pins.length ?? 0})`,
+              icon: MapIcon,
+            },
+            {
               id: 'factions' as const,
               label: `Factions (${story.factions.length})`,
               icon: Flag,
@@ -299,6 +310,20 @@ export function CodexRelationsTab({
           onUpdateCharacter={updateChar}
           onUpdateFaction={updateFaction}
           onJumpToCharacterCards={() => setSubView('characters')}
+        />
+      )}
+
+      {/* INTERACTIVE WORLD MAP PINBOARD */}
+      {subView === 'map' && (
+        <WorldMapPanel
+          story={story}
+          resolveMediaSrc={resolveMediaSrc}
+          onUploadMapImage={onUploadMapImage}
+          onRemoveMapImage={onRemoveMapImage}
+          onChangeWorldMap={(nextMap) => onChange((prev) => ({ ...prev, worldMap: nextMap }))}
+          onTravelToLocation={(locName) =>
+            onChange((prev) => ({ ...prev, location: locName }))
+          }
         />
       )}
 
