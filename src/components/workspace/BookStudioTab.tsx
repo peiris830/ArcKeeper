@@ -10,6 +10,7 @@ import {
   Copy,
   FileCode2,
   FileText,
+  Gamepad2,
   GitBranch,
   Headphones,
   Image,
@@ -18,6 +19,7 @@ import {
   Palette,
   Plus,
   Printer,
+  ShieldCheck,
   Sparkles,
   SpellCheck2,
   Trash2,
@@ -37,6 +39,7 @@ import {
   type BookGenerationScope,
   type ExportBookOptions,
 } from '../../engine/bookStudio';
+import { exportPlayableCyoaHtml } from '../../engine/cyoaExporter';
 import { estimateTokens } from '../../engine/promptCompiler';
 import {
   analyzeChapterProse,
@@ -54,6 +57,7 @@ import type {
   Story,
 } from '../../types/story';
 import { BookReaderModal } from '../modals/BookReaderModal';
+import { ContinuityAuditModal } from '../modals/ContinuityAuditModal';
 import { CoverDesignerModal } from '../modals/CoverDesignerModal';
 import { MangaStudioPanel } from './MangaStudioPanel';
 
@@ -88,6 +92,7 @@ export function BookStudioTab({
 }: BookStudioTabProps) {
   const [studioMode, setStudioMode] = useState<'prose' | 'manga'>('prose');
   const [showCoverDesigner, setShowCoverDesigner] = useState(false);
+  const [showContinuityAudit, setShowContinuityAudit] = useState(false);
   const [readerInitialChapterId, setReaderInitialChapterId] = useState<string | null | undefined>(
     undefined
   );
@@ -993,6 +998,30 @@ export function BookStudioTab({
                 </span>
                 <span className="text-[11px] text-slate-500">Obsidian, Notion, GitHub</span>
               </button>
+
+              <button
+                type="button"
+                onClick={async () => {
+                  const res = await exportPlayableCyoaHtml(story, chapters, episodes);
+                  notifyExport(
+                    `Downloaded Playable CYOA Game (${res.nodeCount} nodes · ${res.endingCount} ending${res.endingCount === 1 ? '' : 's'})!`
+                  );
+                }}
+                className="group col-span-full flex items-center justify-between gap-2 rounded-2xl border border-violet-200 bg-violet-50/70 p-3.5 text-left transition hover:bg-violet-600 hover:text-white"
+              >
+                <div>
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-violet-900 group-hover:text-white">
+                    <Gamepad2 className="h-4 w-4" />
+                    Playable CYOA Web Game (.html)
+                  </span>
+                  <div className="mt-0.5 text-[11px] text-violet-700/85 group-hover:text-violet-100">
+                    Clickable choices, built-in d20 dice, HP/inventory &amp; unlockable endings
+                  </div>
+                </div>
+                <span className="shrink-0 rounded-full bg-white/80 px-2.5 py-0.5 text-[10px] font-bold text-violet-700 group-hover:bg-white/20 group-hover:text-white">
+                  Shareable
+                </span>
+              </button>
             </div>
           </div>
 
@@ -1024,6 +1053,16 @@ export function BookStudioTab({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            {chapters.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowContinuityAudit(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
+              >
+                <ShieldCheck className="h-3.5 w-3.5" />
+                Continuity Audit
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setReaderInitialChapterId(null)}
@@ -1387,6 +1426,15 @@ export function BookStudioTab({
           initialChapterId={readerInitialChapterId}
           resolveMediaSrc={resolveMediaSrc}
           onClose={() => setReaderInitialChapterId(undefined)}
+        />
+      )}
+
+      {/* Cross-Chapter Continuity & Lore Audit Modal */}
+      {showContinuityAudit && (
+        <ContinuityAuditModal
+          story={story}
+          chapters={chapters}
+          onClose={() => setShowContinuityAudit(false)}
         />
       )}
     </div>

@@ -292,7 +292,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       'Pick a Scope: Single Chapter, Whole Finished Book, or Multi-Volume Series (up to 60 chapters/volume and 12 volumes, with a live page-count estimator!).',
       'Pick any Format (Light Novel, Serialized Web Novel, Epic Novel, Anime Screenplay, Manga Script, CYOA Gamebook, Visual Novel) and Plot Direction (Canon Faithful, Dark Twist, Romance Spotlight, Slice-of-Life, Rival POV, or Custom What-If).',
       'Optionally toggle "Branching Story Paths & Alternate Endings" to generate Path A / Path B / Secret Ending finales.',
-      'Copy the prompt(s) into Gemini or Claude, paste the output into "Paste / Bulk Import Chapters", optionally design/attach Cover Art & Chapter Illustrations, enjoy your chapters inside the Cozy In-App Reader & Free Audiobook Mode, or export EPUB 3, Print/PDF, Web Book (.html), or Markdown (.md)!',
+      'Copy the prompt(s) into Gemini or Claude, paste the output into "Paste / Bulk Import Chapters", run a 1-click Continuity Audit to catch name typos & cast gaps, enjoy chapters in Cozy Reader & Audiobook Mode, or export EPUB 3, Print/PDF, Web Book (.html), Markdown (.md), or a Playable CYOA Web Game (.html)!',
     ],
     followUpIds: ['multi-volume-queue', 'proofreader-guide', 'manga-studio'],
   },
