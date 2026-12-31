@@ -15,9 +15,10 @@ import { StoryCard } from './StoryCard';
 
 interface LibraryDashboardProps {
   onOpenStory: (storyId: string) => void;
+  onOpenWizard: () => void;
 }
 
-export function LibraryDashboard({ onOpenStory }: LibraryDashboardProps) {
+export function LibraryDashboard({ onOpenStory, onOpenWizard }: LibraryDashboardProps) {
   const { mode, isFirebaseConfigured } = useAuth();
   const {
     stories,
@@ -134,11 +135,20 @@ export function LibraryDashboard({ onOpenStory }: LibraryDashboardProps) {
           <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center sm:gap-2.5">
             <button
               type="button"
-              onClick={() => void handleLoadSovereign()}
+              onClick={onOpenWizard}
               className="col-span-2 inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-indigo-600 to-sky-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-indigo-200 transition hover:from-indigo-700 hover:to-sky-700 sm:col-span-1"
             >
               <Wand2 className="h-4 w-4" />
-              Load Starter Template
+              Story Wizard
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void handleLoadSovereign()}
+              className="inline-flex items-center justify-center gap-1.5 rounded-2xl border border-indigo-200 bg-indigo-50/70 px-3 py-2.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100 sm:px-4 sm:text-sm"
+            >
+              <Sparkles className="h-4 w-4 shrink-0" />
+              Starter Template
             </button>
 
             <button
@@ -156,16 +166,16 @@ export function LibraryDashboard({ onOpenStory }: LibraryDashboardProps) {
               className="inline-flex items-center justify-center gap-1.5 rounded-2xl border border-stone-200 bg-stone-50 px-3 py-2.5 text-xs font-semibold text-slate-700 transition hover:bg-stone-100 sm:px-4 sm:text-sm"
             >
               <BookPlus className="h-4 w-4 shrink-0" />
-              New Story
+              Blank Story
             </button>
 
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="col-span-2 inline-flex items-center justify-center gap-1.5 rounded-2xl border border-stone-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-600 transition hover:border-indigo-200 hover:text-indigo-700 sm:col-span-1 sm:py-2.5 sm:text-sm"
+              className="inline-flex items-center justify-center gap-1.5 rounded-2xl border border-stone-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-600 transition hover:border-indigo-200 hover:text-indigo-700 sm:py-2.5 sm:text-sm"
             >
               <FileUp className="h-4 w-4 shrink-0" />
-              Import JSON Backup
+              Import JSON
             </button>
             <input
               ref={fileInputRef}
@@ -270,10 +280,18 @@ export function LibraryDashboard({ onOpenStory }: LibraryDashboardProps) {
             <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
               <button
                 type="button"
-                onClick={() => void handleLoadSovereign()}
-                className="inline-flex items-center gap-2 rounded-2xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700"
+                onClick={onOpenWizard}
+                className="inline-flex items-center gap-2 rounded-2xl bg-gradient-to-r from-indigo-600 to-sky-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:from-indigo-700 hover:to-sky-700"
               >
                 <Wand2 className="h-4 w-4" />
+                Guided Story Wizard
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleLoadSovereign()}
+                className="inline-flex items-center gap-2 rounded-2xl border border-indigo-200 bg-indigo-50 px-5 py-2.5 text-sm font-semibold text-indigo-700 hover:bg-indigo-100"
+              >
+                <Sparkles className="h-4 w-4" />
                 Load Sovereign of the Void
               </button>
               <button
@@ -282,7 +300,7 @@ export function LibraryDashboard({ onOpenStory }: LibraryDashboardProps) {
                 className="inline-flex items-center gap-2 rounded-2xl border border-stone-200 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 hover:bg-stone-50"
               >
                 <BookPlus className="h-4 w-4" />
-                Start From Scratch
+                Blank Story
               </button>
             </div>
           )}

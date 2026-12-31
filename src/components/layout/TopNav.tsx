@@ -7,6 +7,7 @@ import {
   LogIn,
   LogOut,
   Palette,
+  Search,
   Sparkles,
   Volume2,
   VolumeX,
@@ -22,6 +23,7 @@ interface TopNavProps {
   savingState?: 'idle' | 'saving' | 'saved' | 'error';
   defaultBgmPreset?: string;
   onOpenHelp?: () => void;
+  onOpenCommandPalette?: () => void;
 }
 
 export function TopNav({
@@ -30,6 +32,7 @@ export function TopNav({
   savingState,
   defaultBgmPreset = 'white-void',
   onOpenHelp,
+  onOpenCommandPalette,
 }: TopNavProps) {
   const {
     user,
@@ -117,6 +120,22 @@ export function TopNav({
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
+          {/* Quick-Jump Command Palette Trigger */}
+          {onOpenCommandPalette && (
+            <button
+              type="button"
+              onClick={onOpenCommandPalette}
+              title="Quick Jump & Search (Ctrl+K)"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-[#FAF9F6] p-2 text-xs font-medium text-slate-600 transition hover:border-indigo-300 hover:bg-indigo-50/70 hover:text-indigo-700 sm:px-2.5 sm:py-1.5"
+            >
+              <Search className="h-4 w-4 text-indigo-500" />
+              <span className="hidden lg:inline">Quick Jump</span>
+              <kbd className="hidden rounded-md border border-stone-200 bg-white px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-400 xl:inline">
+                Ctrl+K
+              </kbd>
+            </button>
+          )}
+
           {/* Save indicator */}
           {savingState && savingState !== 'idle' && (
             <span

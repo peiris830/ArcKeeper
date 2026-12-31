@@ -14,9 +14,11 @@ import {
   Wand2,
   Zap,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useStoryWorkspace } from '../../hooks/useStoryWorkspace';
+import type { BookChapter, Story } from '../../types/story';
+import type { WorkspaceQuickAction, WorkspaceTabId } from '../modals/CommandPaletteModal';
 import { ImportSaveModal } from '../modals/ImportSaveModal';
 import { PromptCompilerModal } from '../modals/PromptCompilerModal';
 import { TurnComposerDrawer } from '../modals/TurnComposerDrawer';
@@ -34,9 +36,12 @@ interface StoryWorkspaceProps {
   onStoryTitleChange?: (title: string) => void;
   onSavingStateChange?: (state: 'idle' | 'saving' | 'saved' | 'error') => void;
   onBgmPresetChange?: (preset: string) => void;
+  onWorkspaceContextChange?: (ctx: { story: Story | null; chapters: BookChapter[] }) => void;
+  requestedTab?: { tab: WorkspaceTabId; seq: number } | null;
+  requestedAction?: { action: WorkspaceQuickAction; seq: number } | null;
 }
 
-type WorkspaceTab = 'overview' | 'character' | 'codex' | 'episodes' | 'book' | 'commands';
+type WorkspaceTab = WorkspaceTabId;
 
 export function StoryWorkspace({
   storyId,
@@ -45,6 +50,9 @@ export function StoryWorkspace({
   onStoryTitleChange,
   onSavingStateChange,
   onBgmPresetChange,
+  onWorkspaceContextChange,
+  requestedTab,
+  requestedAction,
 }: StoryWorkspaceProps) {
   const { repository } = useAuth();
   const {
@@ -84,12 +92,22 @@ export function StoryWorkspace({
     onSavingStateChange?.(savingState);
   }, [savingState, onSavingStateChange]);
 
+  useEffect(() => {
+    onWorkspaceContextChange?.({ story, chapters });
+  }, [story, chapters, onWorkspaceContextChange]);
+
+  useEffect(() => {
+    if (requestedTab) {
+      setActiveTab(requestedTab.tab);
+    }
+  }, [requestedTab]);
+
   const notify = (msg: string) => {
     setToast(msg);
     window.setTimeout(() => setToast(null), 3200);
   };
 
-  const handleExportJson = async () => {
+  const handleExportJson = useCallback(async () => {
     if (!story) return;
     const bundle = await repository.exportStoryBundle(story.id);
     const safeName = story.blueprint.title
@@ -106,7 +124,15 @@ export function StoryWorkspace({
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
     notify('Exported complete story JSON backup.');
-  };
+  }, [repository, story]);
+
+  useEffect(() => {
+    if (!requestedAction) return;
+    if (requestedAction.action === 'prompt') setShowPromptModal(true);
+    else if (requestedAction.action === 'import') setShowImportModal(true);
+    else if (requestedAction.action === 'turn') setShowTurnDrawer(true);
+    else if (requestedAction.action === 'export') void handleExportJson();
+  }, [requestedAction, handleExportJson]);
 
   if (loading) {
     return (

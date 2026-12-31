@@ -134,6 +134,7 @@ export function WelcomeTourModal({ onClose }: { onClose: () => void }) {
 interface HelpAssistantDrawerProps {
   onClose: () => void;
   onReplayTour: () => void;
+  initialTopicId?: string | null;
 }
 
 const CATEGORY_TABS: { id: HelpCategory; label: string }[] = [
@@ -143,21 +144,45 @@ const CATEGORY_TABS: { id: HelpCategory; label: string }[] = [
   { id: 'safety', label: 'Sync & Backups' },
 ];
 
-export function HelpAssistantDrawer({ onClose, onReplayTour }: HelpAssistantDrawerProps) {
+export function HelpAssistantDrawer({
+  onClose,
+  onReplayTour,
+  initialTopicId,
+}: HelpAssistantDrawerProps) {
   const [tab, setTab] = useState<'bot' | 'playbooks' | 'reference'>('bot');
   const [topicCategory, setTopicCategory] = useState<HelpCategory>('start');
   const [openPlaybookId, setOpenPlaybookId] = useState<string>(GUIDED_PLAYBOOKS[0].id);
   const [input, setInput] = useState('');
-  const [messages, setMessages] = useState<ChatMessage[]>([
-    {
-      id: 'welcome',
-      sender: 'guide',
-      text: 'Welcome! Feeling overwhelmed? Totally okay — tap "I feel overwhelmed — what is the simplest 60-second way to start?" below, switch to "Playbooks" for step-by-step checklists, or type any question!',
-      followUps: HELP_TOPICS.filter((t) =>
-        ['overwhelmed-start', 'book-studio', 'manga-studio'].includes(t.id)
-      ),
-    },
-  ]);
+  const [messages, setMessages] = useState<ChatMessage[]>(() => {
+    const initialTopic = initialTopicId
+      ? HELP_TOPICS.find((t) => t.id === initialTopicId)
+      : undefined;
+    if (initialTopic) {
+      const followUps = (initialTopic.followUpIds ?? [])
+        .map((id) => HELP_TOPICS.find((t) => t.id === id))
+        .filter((t): t is HelpTopic => Boolean(t));
+      return [
+        { id: 'u_init', sender: 'user', text: initialTopic.question },
+        {
+          id: 'g_init',
+          sender: 'guide',
+          text: initialTopic.answer,
+          steps: initialTopic.steps,
+          followUps,
+        },
+      ];
+    }
+    return [
+      {
+        id: 'welcome',
+        sender: 'guide',
+        text: 'Welcome! Feeling overwhelmed? Totally okay — tap "I feel overwhelmed — what is the simplest 60-second way to start?" below, switch to "Playbooks" for step-by-step checklists, or type any question!',
+        followUps: HELP_TOPICS.filter((t) =>
+          ['overwhelmed-start', 'book-studio', 'manga-studio'].includes(t.id)
+        ),
+      },
+    ];
+  });
 
   const chatEndRef = useRef<HTMLDivElement | null>(null);
 

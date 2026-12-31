@@ -189,9 +189,9 @@ export const HELP_TOPICS: HelpTopic[] = [
     answer:
       'Totally normal — you can ignore 80% of the tabs at first! Just do these 3 clicks to see the whole magic loop in under a minute:',
     steps: [
-      'On the Library Dashboard, click "Load Starter Template" (loads Sovereign of the Void pre-filled).',
+      'On the Library Dashboard, click "Story Wizard" (builds a custom world in 4 quick steps) or "Starter Template" (loads Sovereign of the Void pre-filled).',
       'Inside the story, click "Copy for AI Chat" → "Copy Prompt to Clipboard", and paste it into Gemini or Claude.',
-      'Play a few turns! When you want to save progress, type /save in chat and paste the reply into "Import /save". Everything else (Book Studio, Themes, Codex, Manga) is optional whenever you want it!',
+      'Tip: Press Ctrl+K (or click "Quick Jump" in the top bar) anytime to search stories, characters, chapters, slash commands, themes, or help guides in 1 second!',
     ],
     followUpIds: ['save-sync', 'slash-commands', 'book-studio'],
   },
