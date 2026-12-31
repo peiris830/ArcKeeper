@@ -5,161 +5,383 @@ export interface TourStep {
   tip: string;
 }
 
+export type HelpCategory = 'start' | 'play' | 'books' | 'safety';
+
 export interface HelpTopic {
   id: string;
+  category: HelpCategory;
   question: string;
   keywords: string[];
   answer: string;
   steps?: string[];
+  followUpIds?: string[];
+}
+
+export interface GuidedPlaybook {
+  id: string;
+  badge: string;
+  title: string;
+  subtitle: string;
+  steps: { title: string; detail: string }[];
 }
 
 export const WELCOME_TOUR_STEPS: TourStep[] = [
   {
-    badge: 'Step 1 of 4 · Pick Your World',
-    title: 'Start From a Template or Build Your Own',
-    body: 'ArcKeeper is your cloud-synced story studio for anime & light-novel RPGs. Click "Load Starter Template" on the dashboard to try Sovereign of the Void immediately, browse "More Worlds", or create a blank story from scratch.',
-    tip: 'Visitors start automatically in Local Preview Mode (saved in your browser). The studio owner can sign in with Google anytime for cross-device Cloud Firestore sync.',
+    badge: 'Step 1 of 5 · Zero Stress Start',
+    title: 'You Only Need 3 Buttons to Begin',
+    body: 'ArcKeeper packs a lot of power, so start simple! On the Library Dashboard, click "Load Starter Template" (Sovereign of the Void) — or "New Story" — and open it. You do NOT need to fill out every tab before playing.',
+    tip: 'No account or API keys needed to explore: visitors start automatically in private browser Local Preview Mode.',
   },
   {
-    badge: 'Step 2 of 4 · Zero API Keys Needed',
-    title: 'Compile & Paste Into Gemini or Claude',
-    body: 'Open any story and click "Copy for AI Chat". Choose "New Story Launch" for Episode 1 or "Resume-in-New-Chat" to continue seamlessly in a fresh chat—even switching between Gemini AI Pro and Claude Pro mid-story!',
-    tip: 'ArcKeeper automatically embeds your Blueprint, Character Sheet + d20 modifiers, Affinities, Keyword Codex, World Memories, Active Slash Commands, and the /save JSON schema.',
+    badge: 'Step 2 of 5 · Play Inside Gemini or Claude',
+    title: 'Copy Your Prompt Into Any AI Chat',
+    body: 'Inside a story, click "Copy for AI Chat" and paste the prompt into a new Gemini AI Pro or Claude Pro chat. ArcKeeper automatically injects your character sheet, d20 stats, cast affinities, codex, slash commands, and Pro Proofreading & Imaginative Craft rules.',
+    tip: 'You can even switch between Gemini and Claude mid-story without losing continuity!',
   },
   {
-    badge: 'Step 3 of 4 · Play Like an Interactive Anime',
-    title: 'Use Slash Commands, Turn Chips & Live d20 Rolls',
-    body: 'While playing in chat, use any of the 26 built-in commands (/Inner, /POVSwitch, /Audience, /Forum, /Relations, /LuckyRoll, /Advance, [OOC: ...]). Open "Turn Chips" in the workspace to stack chips, roll d20 stat checks, and copy your turn in 1 click.',
-    tip: 'You can customize, toggle, or add your own slash commands in the "Slash Commands" tab—or install bonus packs from the Command Hub.',
+    badge: 'Step 3 of 5 · Seamless Sync & Safety',
+    title: 'Type /save in Chat, Then Import Back',
+    body: 'When finishing a play session (or when a chat gets long), send /save to Gemini or Claude. Paste the JSON reply into "Import /save" to preview exact diffs (items, stats, affinity changes, episode recap) and save a timestamped rollback checkpoint.',
+    tip: 'Want to test another choice? Click "Branch Timeline" on any checkpoint to fork a parallel What-If story.',
   },
   {
-    badge: 'Step 4 of 4 · Sync, Rollback & Branch Timelines',
-    title: 'Sync Progress With /save & Never Lose Continuity',
-    body: 'When wrapping up a chat session, type /save in Gemini or Claude. Copy the JSON block, click "Import /save" in ArcKeeper to preview exact diffs (items, stats, affinity shifts, new episode recap), and commit with an automatic rollback checkpoint.',
-    tip: 'Want to test an alternate choice? Open "Episodes & Checkpoints" and click "Branch Timeline" on any checkpoint to fork a parallel What-If story!',
+    badge: 'Step 4 of 5 · Books, Web Novels & Illustrated Manga',
+    title: 'Turn Your Story Into Real Books & Manga',
+    body: 'Open the "Book Studio" tab to adapt your story into a Light Novel, Serialized Web Novel, Epic Novel, Anime Screenplay, CYOA Gamebook, or a 10-page Illustrated Manga Mini-Volume — complete with built-in Proofreading and 1-click .epub, .pdf, .cbz, .html, and .md export!',
+    tip: 'Long books and multi-volume series auto-split into context-safe sequential prompts so AI chats never cut off mid-chapter.',
+  },
+  {
+    badge: 'Step 5 of 5 · Make It Yours',
+    title: 'Themes, Ambient BGM & Always-Here Help',
+    body: 'Use the top bar to switch between 4 Surface Themes (including Warm Parchment & Midnight Dark Mode), 5 Accent Color Schemes, and soft Ambient BGM. Whenever you feel unsure, click "Need Help?" in the bottom-right corner for guided playbooks or Q&A.',
+    tip: 'Click "Start Creating" below — you can replay this tour anytime from the Guide drawer.',
+  },
+];
+
+export const GUIDED_PLAYBOOKS: GuidedPlaybook[] = [
+  {
+    id: 'playbook-first-rpg',
+    badge: '2 Minutes',
+    title: 'Play Your First RPG Session',
+    subtitle: 'Go from zero to playing an anime RPG inside Gemini or Claude.',
+    steps: [
+      {
+        title: 'Load a world',
+        detail: 'On the Library Dashboard, click "Load Starter Template" (Sovereign of the Void) or pick one under "More Worlds".',
+      },
+      {
+        title: 'Copy Launch Prompt',
+        detail: 'Click "Copy for AI Chat" → leave "New Story Launch Prompt" selected → click "Copy Prompt to Clipboard".',
+      },
+      {
+        title: 'Play & direct scenes',
+        detail: 'Paste into Gemini or Claude. Use "Turn Chips" in ArcKeeper whenever you want to stack slash commands like /Inner, /POVSwitch, /Audience, or a quick d20 stat roll.',
+      },
+      {
+        title: 'Sync progress with /save',
+        detail: 'When done playing, type /save in chat, copy the JSON block, click "Import /save" in ArcKeeper, review the diff, and commit.',
+      },
+    ],
+  },
+  {
+    id: 'playbook-publish-book',
+    badge: 'EPUB / PDF / HTML',
+    title: 'Generate & Export a Book or Web Novel',
+    subtitle: 'Adapt any story into a polished book, web novel, or multi-volume series.',
+    steps: [
+      {
+        title: 'Open Book Studio',
+        detail: 'Inside your story, click the "Book Studio" tab and pick a Scope: Single Chapter, Whole Finished Book, or Multi-Volume Series.',
+      },
+      {
+        title: 'Pick Format & Plot Direction',
+        detail: 'Choose Light Novel, Serialized Web Novel, Epic Novel, Screenplay, or CYOA — plus Canon Faithful, Dark Twist, Romance Spotlight, or Custom What-If (and optional Alternate Endings).',
+      },
+      {
+        title: 'Run Prompt Queue & Bulk Import',
+        detail: 'Copy Prompt 1 into Gemini/Claude. Paste the reply into "Paste / Bulk Import Chapters" (it auto-splits multiple ## Chapter and ## Path headings!). If multi-part, paste the AI’s [CONTINUITY HANDOFF] into the Bridge box before copying Prompt 2.',
+      },
+      {
+        title: 'Proofread & Export',
+        detail: 'Click "Proofread & Edit" on any chapter to check pacing & auto-polish typography, then click EPUB 3, Print/PDF, Web Book (.html), or Markdown (.md).',
+      },
+    ],
+  },
+  {
+    id: 'playbook-manga',
+    badge: 'CBZ / PDF / Reader',
+    title: 'Create a 10-Page Illustrated Manga Mini-Volume',
+    subtitle: 'Follow Gemini’s optimal batch workflow for consistent manga pages.',
+    steps: [
+      {
+        title: 'Switch to Illustrated Manga Studio',
+        detail: 'Open the "Book Studio" tab and click "Illustrated Manga Studio (.CBZ / PDF)" at the top.',
+      },
+      {
+        title: 'Run Turn 1 (Cast Lock + Cover)',
+        detail: 'Pick 10 pages, Full-Color or B&W Screentone, and copy Turn 1 into Gemini to generate the storyboard script, Character Reference Sheet, and Volume Cover.',
+      },
+      {
+        title: 'Run Turns 2–5 (2–3 Pages per Batch)',
+        detail: 'In the same Gemini chat, copy Turn 2, Turn 3, etc. sequentially so Gemini stays locked to your Character Reference Sheet without outfit drift or typos.',
+      },
+      {
+        title: 'Assemble & Export',
+        detail: 'Download the images and drag-and-drop them into the Manga Volume Assembler on the right. Mark the Cover, reorder pages if needed, and export .CBZ, Manga PDF, or Interactive Manga Reader (.html).',
+      },
+    ],
+  },
+  {
+    id: 'playbook-safety',
+    badge: 'Zero Data Loss',
+    title: 'Back Up, Roll Back, or Fork a What-If Story',
+    subtitle: 'Keep your stories safe and experiment freely without fear.',
+    steps: [
+      {
+        title: 'Check your sync badge',
+        detail: 'Green "Firestore Sync" = backed up in Google Cloud across devices. Blue "Local Preview" = stored in this browser only.',
+      },
+      {
+        title: 'Roll back or branch anytime',
+        detail: 'Open "Episodes & Checkpoints" to inspect any saved checkpoint, Rollback (auto-saves a safety backup first), or Branch Timeline into a parallel What-If story.',
+      },
+      {
+        title: 'Export a permanent .json backup',
+        detail: 'Click "Export Backup" / "Export JSON" to download one portable file containing your story, episodes, chapters, and checkpoints.',
+      },
+    ],
+  },
+];
+
+export const WORKSPACE_TAB_MAP = [
+  {
+    name: 'Overview & Blueprint',
+    purpose: 'Edit title, genre, tone, bright visual style, premise, power system, language, POV, and grab quick /illustrate prompts.',
+  },
+  {
+    name: 'Character & HUD',
+    purpose: 'Manage your protagonist’s HP, Energy, Location, Stats (auto d20 modifiers + instant dice roller), Authorities/Skills, and Inventory.',
+  },
+  {
+    name: 'Codex & Relations',
+    purpose: 'Track NPC Affinity meters (-100 to +100) + personal memories, Factions, Keyword Lorebook cards, and pinned World Consequences.',
+  },
+  {
+    name: 'Episodes & Checkpoints',
+    purpose: 'Read episode recaps, active plot threads, pinned favorite scenes, and Rollback or Branch any saved /save checkpoint.',
+  },
+  {
+    name: 'Book Studio',
+    purpose: 'Generate Single Chapters, Whole Books, Multi-Volume Series, Web Novels, or Illustrated Manga, proofread prose, and export .epub / .pdf / .cbz / .html / .md.',
+  },
+  {
+    name: 'Slash Commands',
+    purpose: 'Toggle, edit, or create custom slash commands (/Inner, /POVSwitch, /Audience, etc.) and install bonus packs from the Command Hub.',
   },
 ];
 
 export const HELP_TOPICS: HelpTopic[] = [
   {
+    id: 'overwhelmed-start',
+    category: 'start',
+    question: 'I feel overwhelmed — what is the simplest 60-second way to start?',
+    keywords: ['overwhelmed', 'confused', 'beginner', 'new', 'first time', 'lost', 'how to use', 'simple', 'quick start', 'where to start'],
+    answer:
+      'Totally normal — you can ignore 80% of the tabs at first! Just do these 3 clicks to see the whole magic loop in under a minute:',
+    steps: [
+      'On the Library Dashboard, click "Load Starter Template" (loads Sovereign of the Void pre-filled).',
+      'Inside the story, click "Copy for AI Chat" → "Copy Prompt to Clipboard", and paste it into Gemini or Claude.',
+      'Play a few turns! When you want to save progress, type /save in chat and paste the reply into "Import /save". Everything else (Book Studio, Themes, Codex, Manga) is optional whenever you want it!',
+    ],
+    followUpIds: ['save-sync', 'slash-commands', 'book-studio'],
+  },
+  {
     id: 'start-story',
+    category: 'start',
     question: 'How do I start a story with Gemini or Claude?',
-    keywords: ['start', 'launch', 'gemini', 'claude', 'begin', 'new story', 'prompt', 'chat', 'play'],
+    keywords: ['start', 'launch', 'gemini', 'claude', 'begin', 'new story', 'prompt', 'chat', 'play', 'api key'],
     answer:
       'ArcKeeper needs zero LLM API keys—it compiles a clean, structured RPG prompt you paste straight into your existing Gemini AI Pro or Claude Pro chat.',
     steps: [
-      'Click "Load Starter Template" (or create your own story) and open it.',
-      'Click "Copy for AI Chat" in the top bar of the Story Workspace.',
-      'Select "New Story Launch Prompt", pick your target AI (Universal, Gemini, or Claude), and click "Copy Prompt to Clipboard".',
-      'Paste it as the first message in a new Gemini or Claude chat and start playing!',
+      'Click "Load Starter Template" (or "New Story") and open it.',
+      'Click "Copy for AI Chat" in the Story Workspace header.',
+      'Choose "New Story Launch Prompt", pick Universal / Gemini / Claude, and click "Copy Prompt to Clipboard".',
+      'Paste as your first message in a new Gemini or Claude chat and play!',
     ],
+    followUpIds: ['save-sync', 'resume-switch'],
   },
   {
     id: 'save-sync',
+    category: 'play',
     question: 'How does /save syncing and diff preview work?',
     keywords: ['save', 'import', 'sync', 'json', 'checkpoint', 'diff', 'update', 'snapshot'],
     answer:
-      'At the end of any play session, typing /save tells Gemini or Claude to output a standardized JSON snapshot of everything that changed.',
+      'At the end of any play session, typing /save tells Gemini or Claude to output a strict JSON snapshot of everything that happened.',
     steps: [
       'Type /save in your Gemini or Claude chat and copy the AI’s reply (markdown ```json fences are stripped automatically).',
       'In ArcKeeper, click "Import /save" and paste the reply.',
-      'Review the live Diff Preview (HP/stats, new items, affinity shifts, new codex entries, and the Episode Recap).',
-      'Click "Commit & Create Checkpoint"—ArcKeeper updates your workspace and saves a timestamped rollback snapshot automatically.',
+      'Inspect the live Diff Preview (HP/stats, new items, affinity shifts, codex entries, and Episode Recap).',
+      'Click "Commit & Create Checkpoint"—ArcKeeper updates every tab and stores a timestamped rollback snapshot.',
     ],
+    followUpIds: ['resume-switch', 'rollback-branch'],
   },
   {
     id: 'resume-switch',
+    category: 'play',
     question: 'How do I resume in a new chat or switch between Gemini and Claude?',
     keywords: ['resume', 'switch', 'long chat', 'memory', 'context', 'new chat', 'continue', 'token'],
     answer:
-      'Whenever a chat gets long or slow—or if you want to hop from Gemini to Claude (or vice versa)—sync with /save first, then launch a fresh chat with a Resume Prompt.',
+      'Whenever a chat gets long—or whenever you want to switch from Gemini to Claude (or vice versa)—sync with /save first, then open a fresh chat with a Resume Prompt.',
     steps: [
-      'Run /save in your old chat and import it into ArcKeeper.',
+      'Run /save in your current chat and import it into ArcKeeper.',
       'Click "Copy for AI Chat" and switch to "Resume-in-New-Chat Prompt".',
-      'Optional: set Codex to "Smart: Pinned + Active Keywords" to keep token counts lean.',
-      'Paste into a fresh Gemini or Claude chat to continue right from your latest cliffhanger!',
+      'Tip: Switch Codex to "Smart: Pinned + Active Keywords" to keep token counts compact.',
+      'Paste into a fresh Gemini or Claude chat to continue right from your cliffhanger!',
     ],
+    followUpIds: ['codex-memories', 'save-sync'],
   },
   {
     id: 'slash-commands',
-    question: 'How do Slash Commands and Turn Chips work?',
-    keywords: ['slash', 'command', 'chip', 'inner', 'pov', 'audience', 'forum', 'ooc', 'turn', 'hub'],
+    category: 'play',
+    question: 'How do Slash Commands, Command Hub, and Turn Chips work?',
+    keywords: ['slash', 'command', 'chip', 'inner', 'pov', 'audience', 'forum', 'ooc', 'turn', 'hub', 'daydream'],
     answer:
-      'ArcKeeper ships with 26 built-in RPG and narrative director commands (like /Inner, /POVSwitch, /Daydream, /Audience, /Forum, /Relations, /Advance, /LuckyRoll, and [OOC: ...]).',
+      'ArcKeeper includes 26 anime RPG & narrative director commands (/Inner, /POVSwitch, /Daydream, /Audience, /Forum, /Relations, /Advance, /LuckyRoll, [OOC: ...], etc.) compiled straight into your prompt.',
     steps: [
-      'Open the "Slash Commands" tab to toggle commands on/off, edit behavior rules, or add custom commands.',
-      'Click "Command Hub" inside that tab to 1-click install bonus packs like /BossIntro, /SystemAlert, /Flashback, or /Gacha.',
-      'Click "Turn Chips" in the Story Workspace header to tap chips, attach an instant d20 roll, type your action, and copy the composed turn into chat.',
+      'Just type any command directly in Gemini/Claude (e.g., `/Inner` to peek into an NPC’s raw thoughts, or `/Audience` to watch imaginary viewers react).',
+      'Click "Turn Chips" in the workspace header to tap chips, roll an instant d20 stat check, add your action, and copy the whole turn in 1 click.',
+      'Visit the "Slash Commands" tab to toggle/edit commands or open "Command Hub" to install bonus packs (/BossIntro, /SystemAlert, /Gacha, /Flashback).',
     ],
+    followUpIds: ['d20-stats', 'codex-memories'],
   },
   {
     id: 'd20-stats',
+    category: 'play',
     question: 'How do stats, d20 modifiers, and dice rolls work?',
     keywords: ['stat', 'd20', 'roll', 'dice', 'modifier', 'hp', 'hud', 'inventory', 'authority', 'skill'],
     answer:
-      'Every core stat (STR, DEX, CON, INT, WIS, CHA, LCK, plus any custom stats you add) automatically calculates its d20 modifier using floor((score - 10) / 2).',
+      'Every core stat (STR, DEX, CON, INT, WIS, CHA, LCK, plus custom stats you add) auto-calculates its d20 modifier using floor((score - 10) / 2).',
     steps: [
-      'Open the "Character & HUD" tab to edit Level, HP, Energy, Location, Threat Level, Stats, Authorities/Skills, and Inventory.',
-      'Click the dice icon on any stat card to roll 1d20 + modifier and copy the formatted /roll result straight into chat.',
+      'Open "Character & HUD" to edit Level, HP, Energy, Location, Threat Level, Stats, Authorities/Skills, and Inventory.',
+      'Click the dice icon on any stat card (or inside Turn Chips) to roll 1d20 + modifier and copy the formatted /roll result into chat.',
     ],
+    followUpIds: ['slash-commands'],
   },
   {
     id: 'codex-memories',
+    category: 'play',
     question: 'How do Affinity Meters, Keyword Codex, and World Memories work?',
-    keywords: ['codex', 'affinity', 'character', 'faction', 'reputation', 'lore', 'keyword', 'memory', 'consequence'],
+    keywords: ['codex', 'affinity', 'character', 'faction', 'reputation', 'lore', 'keyword', 'memory', 'consequence', 'secret'],
     answer:
-      'The "Codex & Relations" tab tracks the living world so your AI never forgets relationships or past choices.',
+      'The "Codex & Relations" tab keeps your world alive so Gemini and Claude never forget relationships, secrets, or past choices.',
     steps: [
-      'Characters & Affinity: Track -100 Hostile to +100 Devoted meters, archetypes, speech quirks, GM-only secrets, and Personal Memories.',
-      'Keyword Codex: Tag lore/clues/techniques with trigger keywords and Pin essential cards for smart context filtering.',
-      'World Memories: Pin major player decisions and consequences—they compile under NEVER FORGET in every prompt.',
+      'Characters: Visual -100 Hostile to +100 Devoted meters, anime archetype, speech style, GM-only hidden secret, and Personal Character Memories.',
+      'Keyword Codex: Tag lore/clues/techniques with trigger keywords and Pin essential entries for smart prompt filtering.',
+      'World Memories: Pin big player decisions & consequences — they compile under NEVER FORGET in every prompt.',
     ],
-  },
-  {
-    id: 'rollback-branch',
-    question: 'How do Rollbacks and What-If Timeline Branches work?',
-    keywords: ['rollback', 'undo', 'branch', 'what-if', 'fork', 'timeline', 'history', 'episode', 'backup', 'export'],
-    answer:
-      'Every /save import (and every manual "Save Now" checkpoint) stores a full state snapshot in "Episodes & Checkpoints".',
-    steps: [
-      'Click "Rollback" on any snapshot to restore that exact state (ArcKeeper automatically saves a safety backup first so you never lose progress).',
-      'Click "Branch Timeline" on a snapshot (or "Branch" on a Library card) to fork a separate What-If story.',
-      'Use "Backup" / "Export JSON" anytime to download a complete portable .json archive of your story, episodes, and snapshots.',
-    ],
-  },
-  {
-    id: 'local-vs-cloud',
-    question: 'What is Local Preview Mode vs. Cloud Firestore Sync?',
-    keywords: ['local', 'cloud', 'firestore', 'firebase', 'login', 'google', 'sync', 'device', 'offline', 'cost'],
-    answer:
-      'ArcKeeper works immediately in your browser via LocalStorage (Local Preview Mode) with zero account required. Cloud Firestore Sync adds real-time cross-device sync for the studio owner.',
-    steps: [
-      'Local Preview Mode: Stories save privately in your current browser; use Export/Import JSON to move backups between devices.',
-      'Cloud Firestore Sync: Uses offline-first IndexedDB caching (persistentLocalCache) and syncs automatically across desktop and mobile once signed in.',
-    ],
+    followUpIds: ['resume-switch'],
   },
   {
     id: 'book-studio',
-    question: 'How do I generate and export books in EPUB, PDF, HTML, or Markdown?',
-    keywords: ['book', 'epub', 'pdf', 'html', 'markdown', 'export', 'chapter', 'novel', 'screenplay', 'manga', 'cyoa', 'plot'],
+    category: 'books',
+    question: 'How do I generate a Light Novel, Web Novel, or Whole Book (EPUB/PDF)?',
+    keywords: ['book', 'web novel', 'light novel', 'epub', 'pdf', 'html', 'markdown', 'export', 'chapter', 'novel', 'screenplay', 'cyoa', 'plot', 'direction'],
     answer:
-      'Open the "Book Studio" tab inside any story to adapt your campaign into different formats and plot directions—then export as a real .epub e-book, printable PDF, standalone HTML reader, or Markdown file.',
+      'Open the "Book Studio" tab inside any story to turn your RPG into a full book or serialized web novel in 7 formats and 6 plot directions — then export to .epub, PDF, .html, or .md at $0 cost.',
     steps: [
-      'Pick any Format (Light Novel, Epic Novel, Anime Screenplay, Manga Script, CYOA Gamebook, or Visual Novel) and any Plot Direction (Canon Faithful, Dark Twist, Romance Spotlight, Slice-of-Life, Rival POV, or Custom What-If).',
-      'Copy the compiled Chapter Prompt into Gemini/Claude (or ask Claude/Gemini directly via ArcKeeper MCP using `prepare_book_adaptation` and `save_book_chapter`).',
-      'Save drafted chapters in the Manuscript shelf, then click EPUB 3, Print/PDF, Web Book (.html), or Markdown (.md) to export instantly at $0 cost.',
+      'Pick a Scope: Single Chapter, Whole Finished Book, or Multi-Volume Series (up to 60 chapters/volume and 12 volumes, with a live page-count estimator!).',
+      'Pick any Format (Light Novel, Serialized Web Novel, Epic Novel, Anime Screenplay, Manga Script, CYOA Gamebook, Visual Novel) and Plot Direction (Canon Faithful, Dark Twist, Romance Spotlight, Slice-of-Life, Rival POV, or Custom What-If).',
+      'Optionally toggle "Branching Story Paths & Alternate Endings" to generate Path A / Path B / Secret Ending finales.',
+      'Copy the prompt(s) into Gemini or Claude, paste the output into "Paste / Bulk Import Chapters", and click EPUB 3, Print/PDF, Web Book (.html), or Markdown (.md)!',
     ],
+    followUpIds: ['multi-volume-queue', 'proofreader-guide', 'manga-studio'],
+  },
+  {
+    id: 'multi-volume-queue',
+    category: 'books',
+    question: 'How do Multi-Volume Prompt Queues and Continuity Bridges work?',
+    keywords: ['volume', 'multi-volume', 'queue', 'split', 'truncation', 'cut off', 'handoff', 'bridge', 'long book', 'bulk import', 'pages'],
+    answer:
+      'AI chats have a per-reply output limit (~3,500–4,500 words). When you request a whole book or multi-volume series, ArcKeeper automatically splits it into safe sequential prompts so chapters never get rushed or cut off.',
+    steps: [
+      'Copy Prompt 1/N into Gemini or Claude and let it finish writing those chapters.',
+      'Paste the AI’s reply into "Paste / Bulk Import Chapters" — ArcKeeper auto-splits every `## Chapter N` and `## Path A/B` heading and strips the handoff footer.',
+      'Copy the short `[CONTINUITY HANDOFF]` paragraph from the bottom of the AI’s reply into the "Continuity Handoff Bridge" box in ArcKeeper before copying Prompt 2/N (even in a brand-new chat!).',
+      'In the Export panel, export either the full Omnibus or any individual Volume (Volume 1 Only, Volume 2 Only, etc.).',
+    ],
+    followUpIds: ['book-studio', 'proofreader-guide'],
+  },
+  {
+    id: 'manga-studio',
+    category: 'books',
+    question: 'How do I create an Illustrated Manga Mini-Volume (.CBZ / PDF / Reader)?',
+    keywords: ['manga', 'comic', 'cbz', 'illustrated', 'images', 'cover', 'screentone', 'webtoon', 'panels', 'pages', 'reference sheet'],
+    answer:
+      'Inside "Book Studio", switch to "Illustrated Manga Studio (.CBZ / PDF)" to use Gemini’s 10-page illustrated mini-volume batch workflow — 100% locally in your browser at $0 cloud cost.',
+    steps: [
+      'Choose Volume #, Page Count (10 pages is the sweet spot), Batch Size (2–3 pages/turn), Art Finish (Full-Color, B&W Screentone, or Vertical Webtoon), and Reading Flow (RTL or LTR).',
+      'Copy Turn 1 into Gemini to generate the full storyboard script, a Character Reference Sheet (locks faces & outfits), and the Volume Cover.',
+      'In the same Gemini chat, run Turn 2, Turn 3, etc. (2–3 pages per batch) so character appearance and speech bubbles stay crisp and typo-free.',
+      'Download the generated images, drag-and-drop them into the Manga Volume Assembler on the right, mark the Cover, reorder pages if needed, and export .CBZ, Full-Bleed Manga PDF, or Interactive Manga Reader (.html)!',
+    ],
+    followUpIds: ['book-studio', 'bgm-art'],
+  },
+  {
+    id: 'proofreader-guide',
+    category: 'books',
+    question: 'How do the Built-In Proofreader and AI Senior Editor passes work?',
+    keywords: ['proofread', 'proofreader', 'editor', 'grammar', 'typo', 'polish', 'quality', 'imaginative', 'edit', 'readability', 'crutch'],
+    answer:
+      'Pro Proofreading & Imaginative Craft rules are automatically active in every RPG, Book, Web Novel, and Manga prompt — plus every saved chapter has an offline Proofreader Inspector right on its card!',
+    steps: [
+      'Open "Book Studio" and click "Proofread & Edit" on any saved chapter card.',
+      'Review instant offline metrics (reading time, pacing badge, dialogue %, unmatched quotes, duplicate words, walls of text >95 words, and filler crutch words).',
+      'Click "Auto-Polish Typography" for instant 1-click spacing, em-dash, and duplicate-word cleanup.',
+      'For deeper editing, pick an AI Editor Pass (default: "Pro Proofread + Imaginative Elevation") and click "Copy AI Proofreader Prompt" to send to Gemini/Claude!',
+    ],
+    followUpIds: ['book-studio', 'multi-volume-queue'],
+  },
+  {
+    id: 'rollback-branch',
+    category: 'safety',
+    question: 'How do Rollbacks, What-If Branches, and JSON Backups work?',
+    keywords: ['rollback', 'undo', 'branch', 'what-if', 'fork', 'timeline', 'history', 'episode', 'backup', 'export', 'restore'],
+    answer:
+      'Every /save import and manual "Save Now" creates a full state snapshot in "Episodes & Checkpoints" so you can experiment fearlessly.',
+    steps: [
+      'Rollback: Click "Rollback" on any snapshot to restore that exact point (ArcKeeper auto-saves a safety backup of your current state first!).',
+      'Branch Timeline: Click "Branch Timeline" on a snapshot (or "Branch" on a Library card) to fork a completely separate What-If story.',
+      'JSON Backup: Click "Export Backup" / "Export JSON" anytime to download a complete portable archive of your story, episodes, chapters, and checkpoints.',
+    ],
+    followUpIds: ['local-vs-cloud'],
+  },
+  {
+    id: 'local-vs-cloud',
+    category: 'safety',
+    question: 'Where is my data saved (Local Preview vs. Cloud Sync) and can I lose it?',
+    keywords: ['local', 'cloud', 'firestore', 'firebase', 'login', 'google', 'sync', 'device', 'offline', 'cost', 'lose', 'data', 'private', 'saved'],
+    answer:
+      'Check the badge in the top-right bar: blue "Local Preview" saves in your current browser’s LocalStorage ($0 cost, no account needed), while green "Firestore Sync" syncs to Google Cloud across devices for the studio owner.',
+    steps: [
+      'In Local Preview Mode: clearing browser cookies/site data or switching devices won’t carry stories over — use "Export JSON" anytime to keep permanent offline backups or transfer devices!',
+      'In Firestore Sync Mode: stories, episodes, snapshots, and unlimited book chapters are replicated in Google Cloud plus cached offline in IndexedDB.',
+      'Privacy: Your cloud stories are strictly locked to the owner account; public visitors always stay in their own isolated browser sandbox.',
+    ],
+    followUpIds: ['rollback-branch'],
   },
   {
     id: 'bgm-art',
-    question: 'How do Ambient BGM and /illustrate scene prompts work?',
-    keywords: ['bgm', 'music', 'audio', 'sound', 'illustrate', 'image', 'art', 'visual', 'mood'],
+    category: 'start',
+    question: 'How do Themes, Color Schemes, Ambient BGM, and /illustrate work?',
+    keywords: ['theme', 'dark', 'mode', 'color', 'scheme', 'parchment', 'sakura', 'bgm', 'music', 'audio', 'sound', 'illustrate', 'art', 'visual', 'mood'],
     answer:
-      'ArcKeeper includes a built-in Web Audio ambient mood synthesizer and a 1-click anime visual prompt builder.',
+      'Customize your studio atmosphere in 1 click right from the top navigation bar — all 100% client-side and saved in your browser.',
     steps: [
-      'Click "Ambient BGM" in the top navigation bar to play soft synthesized moods (White Void Ethereal, Sunlit Academy, Boss Aura, Twilight Sanctuary).',
-      'In the "Overview & Blueprint" tab, use the Quick /illustrate Prompt card to copy a light-novel illustration prompt tailored to your current scene and Visual Style.',
+      'Theme button (palette icon): Mix 4 Surface Themes (Bright Alabaster, Warm Parchment, Sakura Daylight, Midnight Novel Dark Mode) with 5 Accent Color Schemes.',
+      'Ambient BGM button (speaker icon): Play soft synthesized anime/LN mood soundscapes (White Void Ethereal, Sunlit Academy, Boss Aura, Twilight Sanctuary).',
+      'Quick /illustrate Prompt: Inside "Overview & Blueprint", copy an anime scene illustration prompt tailored to your story’s Visual Style and current location.',
     ],
+    followUpIds: ['manga-studio', 'overwhelmed-start'],
   },
 ];
 
@@ -172,12 +394,13 @@ export function findBestHelpTopic(userQuery: string): HelpTopic | null {
 
   for (const topic of HELP_TOPICS) {
     let score = 0;
-    if (topic.question.toLowerCase().includes(q)) score += 6;
+    if (topic.question.toLowerCase().includes(q)) score += 7;
     for (const kw of topic.keywords) {
-      if (q.includes(kw)) score += 3;
+      if (q.includes(kw)) score += 4;
     }
-    const words = q.split(/\s+/).filter((w) => w.length > 2);
+    const words = q.split(/[^a-z0-9/]+/).filter((w) => w.length > 2);
     for (const w of words) {
+      if (topic.keywords.some((kw) => kw.includes(w) || w.includes(kw))) score += 2.5;
       if (topic.question.toLowerCase().includes(w)) score += 2;
       if (topic.answer.toLowerCase().includes(w)) score += 1;
     }

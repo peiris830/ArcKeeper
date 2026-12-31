@@ -1,8 +1,12 @@
 import {
   ArrowRight,
   BookOpen,
+  CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
+  Compass,
   HelpCircle,
   MessageCircleQuestion,
   RotateCcw,
@@ -10,11 +14,14 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   findBestHelpTopic,
+  GUIDED_PLAYBOOKS,
   HELP_TOPICS,
   WELCOME_TOUR_STEPS,
+  WORKSPACE_TAB_MAP,
+  type HelpCategory,
   type HelpTopic,
 } from '../../data/helpKnowledge';
 
@@ -23,6 +30,7 @@ interface ChatMessage {
   sender: 'guide' | 'user';
   text: string;
   steps?: string[];
+  followUps?: HelpTopic[];
 }
 
 export function WelcomeTourModal({ onClose }: { onClose: () => void }) {
@@ -31,10 +39,10 @@ export function WelcomeTourModal({ onClose }: { onClose: () => void }) {
   const isLast = stepIdx === WELCOME_TOUR_STEPS.length - 1;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-xs">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-3 backdrop-blur-xs sm:p-4">
       <div className="w-full max-w-lg overflow-hidden rounded-3xl border border-stone-200 bg-white shadow-2xl">
         {/* Top gradient header */}
-        <div className="relative bg-gradient-to-r from-indigo-600 via-sky-600 to-cyan-500 px-6 py-5 text-white">
+        <div className="relative bg-gradient-to-r from-indigo-600 via-sky-600 to-cyan-500 px-5 py-5 text-white sm:px-6">
           <button
             type="button"
             onClick={onClose}
@@ -47,11 +55,13 @@ export function WelcomeTourModal({ onClose }: { onClose: () => void }) {
             <Sparkles className="h-3 w-3" />
             {step.badge}
           </span>
-          <h2 className="mt-3 font-display text-xl font-extrabold leading-snug">{step.title}</h2>
+          <h2 className="mt-3 font-display text-lg font-extrabold leading-snug sm:text-xl">
+            {step.title}
+          </h2>
         </div>
 
         {/* Body */}
-        <div className="p-6">
+        <div className="p-5 sm:p-6">
           <p className="text-sm leading-relaxed text-slate-700">{step.body}</p>
 
           <div className="mt-4 rounded-2xl border border-indigo-100 bg-indigo-50/60 p-3.5 text-xs leading-relaxed text-indigo-900">
@@ -126,16 +136,41 @@ interface HelpAssistantDrawerProps {
   onReplayTour: () => void;
 }
 
+const CATEGORY_TABS: { id: HelpCategory; label: string }[] = [
+  { id: 'start', label: 'Start Here' },
+  { id: 'play', label: 'AI Play & /save' },
+  { id: 'books', label: 'Books & Manga' },
+  { id: 'safety', label: 'Sync & Backups' },
+];
+
 export function HelpAssistantDrawer({ onClose, onReplayTour }: HelpAssistantDrawerProps) {
-  const [tab, setTab] = useState<'bot' | 'guide'>('bot');
+  const [tab, setTab] = useState<'bot' | 'playbooks' | 'reference'>('bot');
+  const [topicCategory, setTopicCategory] = useState<HelpCategory>('start');
+  const [openPlaybookId, setOpenPlaybookId] = useState<string>(GUIDED_PLAYBOOKS[0].id);
   const [input, setInput] = useState('');
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: 'welcome',
       sender: 'guide',
-      text: 'Hi! I’m your built-in ArcKeeper Guide (works offline with zero API keys). Tap any quick question below or ask me how anything in the studio works!',
+      text: 'Welcome! Feeling overwhelmed? Totally okay — tap "I feel overwhelmed — what is the simplest 60-second way to start?" below, switch to "Playbooks" for step-by-step checklists, or type any question!',
+      followUps: HELP_TOPICS.filter((t) =>
+        ['overwhelmed-start', 'book-studio', 'manga-studio'].includes(t.id)
+      ),
     },
   ]);
+
+  const chatEndRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages]);
+
+  const resolveFollowUps = (ids?: string[]): HelpTopic[] => {
+    if (!ids || ids.length === 0) return [];
+    return ids
+      .map((id) => HELP_TOPICS.find((t) => t.id === id))
+      .filter((t): t is HelpTopic => Boolean(t));
+  };
 
   const askTopic = (topic: HelpTopic) => {
     setMessages((prev) => [
@@ -146,6 +181,7 @@ export function HelpAssistantDrawer({ onClose, onReplayTour }: HelpAssistantDraw
         sender: 'guide',
         text: topic.answer,
         steps: topic.steps,
+        followUps: resolveFollowUps(topic.followUpIds),
       },
     ]);
   };
@@ -163,11 +199,15 @@ export function HelpAssistantDrawer({ onClose, onReplayTour }: HelpAssistantDraw
           sender: 'guide',
           text: match.answer,
           steps: match.steps,
+          followUps: resolveFollowUps(match.followUpIds),
         }
       : {
           id: `g_${Date.now() + 1}`,
           sender: 'guide',
-          text: 'I couldn’t find an exact match for that phrase—try asking about starting with Gemini/Claude, `/save` syncing, Slash Commands, Turn Chips, d20 rolls, Codex & Affinities, Rollbacks, Branching, or Local vs. Cloud sync!',
+          text: 'I couldn’t find an exact match for that phrase — try one of the quick guides below, or switch to the "Playbooks" tab for step-by-step checklists!',
+          followUps: HELP_TOPICS.filter((t) =>
+            ['overwhelmed-start', 'save-sync', 'book-studio', 'manga-studio'].includes(t.id)
+          ),
         };
 
     setMessages((prev) => [
@@ -177,21 +217,23 @@ export function HelpAssistantDrawer({ onClose, onReplayTour }: HelpAssistantDraw
     ]);
   };
 
+  const filteredTopics = HELP_TOPICS.filter((t) => t.category === topicCategory);
+
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/30 backdrop-blur-xs">
+    <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/35 backdrop-blur-xs">
       <div className="flex h-full w-full max-w-md flex-col border-l border-stone-200 bg-white shadow-2xl">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-stone-200 px-5 py-4">
+        <div className="flex items-center justify-between border-b border-stone-200 px-4 py-3.5 sm:px-5 sm:py-4">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-sky-500 text-white shadow-xs">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-sky-500 text-white shadow-xs">
               <HelpCircle className="h-5 w-5" />
             </div>
             <div>
               <h2 className="font-display text-base font-bold text-slate-900">
-                ArcKeeper Guide &amp; Help
+                ArcKeeper Guide &amp; Coach
               </h2>
               <p className="text-[11px] text-slate-500">
-                Instant interactive Q&amp;A &amp; studio walkthrough
+                Step-by-step playbooks, Q&amp;A bot &amp; tab map (100% free)
               </p>
             </div>
           </div>
@@ -205,32 +247,27 @@ export function HelpAssistantDrawer({ onClose, onReplayTour }: HelpAssistantDraw
         </div>
 
         {/* Mode Tabs */}
-        <div className="flex items-center justify-between border-b border-stone-100 bg-[#FAF9F6] px-4 py-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 bg-[#FAF9F6] px-3 py-2 sm:px-4">
           <div className="flex gap-1">
-            <button
-              type="button"
-              onClick={() => setTab('bot')}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                tab === 'bot'
-                  ? 'bg-indigo-600 text-white shadow-2xs'
-                  : 'text-slate-600 hover:bg-stone-200/70'
-              }`}
-            >
-              <MessageCircleQuestion className="h-3.5 w-3.5" />
-              Ask Guide Bot
-            </button>
-            <button
-              type="button"
-              onClick={() => setTab('guide')}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                tab === 'guide'
-                  ? 'bg-indigo-600 text-white shadow-2xs'
-                  : 'text-slate-600 hover:bg-stone-200/70'
-              }`}
-            >
-              <BookOpen className="h-3.5 w-3.5" />
-              Quick Reference
-            </button>
+            {[
+              { id: 'bot' as const, label: 'Ask Bot', icon: MessageCircleQuestion },
+              { id: 'playbooks' as const, label: 'Playbooks', icon: Compass },
+              { id: 'reference' as const, label: 'Tab Map', icon: BookOpen },
+            ].map(({ id, label, icon: Icon }) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setTab(id)}
+                className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
+                  tab === id
+                    ? 'bg-indigo-600 text-white shadow-2xs'
+                    : 'text-slate-600 hover:bg-stone-200/70'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                {label}
+              </button>
+            ))}
           </div>
 
           <button
@@ -242,12 +279,12 @@ export function HelpAssistantDrawer({ onClose, onReplayTour }: HelpAssistantDraw
             className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-50"
           >
             <RotateCcw className="h-3 w-3" />
-            Replay Tour
+            Tour
           </button>
         </div>
 
         {/* TAB 1: Interactive Help Bot */}
-        {tab === 'bot' ? (
+        {tab === 'bot' && (
           <>
             <div className="flex-1 space-y-3 overflow-auto p-4">
               {messages.map((m) => (
@@ -256,7 +293,7 @@ export function HelpAssistantDrawer({ onClose, onReplayTour }: HelpAssistantDraw
                   className={`flex flex-col ${m.sender === 'user' ? 'items-end' : 'items-start'}`}
                 >
                   <div
-                    className={`max-w-[90%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed ${
+                    className={`max-w-[92%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed ${
                       m.sender === 'user'
                         ? 'bg-indigo-600 text-white'
                         : 'border border-stone-200 bg-[#FAF9F6] text-slate-800'
@@ -264,34 +301,65 @@ export function HelpAssistantDrawer({ onClose, onReplayTour }: HelpAssistantDraw
                   >
                     <p>{m.text}</p>
                     {m.steps && m.steps.length > 0 && (
-                      <ol className="mt-2 list-decimal space-y-1 pl-4 text-slate-700">
+                      <ol className="mt-2 list-decimal space-y-1.5 pl-4 text-slate-700">
                         {m.steps.map((s, idx) => (
                           <li key={idx}>{s}</li>
                         ))}
                       </ol>
                     )}
+                    {m.followUps && m.followUps.length > 0 && (
+                      <div className="mt-2.5 flex flex-wrap gap-1.5 border-t border-stone-200/70 pt-2">
+                        {m.followUps.map((fu) => (
+                          <button
+                            key={fu.id}
+                            type="button"
+                            onClick={() => askTopic(fu)}
+                            className="rounded-lg border border-indigo-200 bg-white px-2 py-1 text-left text-[11px] font-semibold text-indigo-700 transition hover:bg-indigo-600 hover:text-white"
+                          >
+                            → {fu.question}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
               ))}
 
-              {/* Quick Topic Chips */}
-              <div className="pt-2">
+              {/* Categorized Question Browser */}
+              <div className="rounded-2xl border border-stone-200 bg-white p-3">
                 <div className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                  Suggested Questions
+                  Browse Help by Topic
                 </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {HELP_TOPICS.map((topic) => (
+                <div className="mb-2.5 flex flex-wrap gap-1">
+                  {CATEGORY_TABS.map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => setTopicCategory(c.id)}
+                      className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
+                        topicCategory === c.id
+                          ? 'bg-slate-900 text-white'
+                          : 'bg-stone-100 text-slate-600 hover:bg-stone-200'
+                      }`}
+                    >
+                      {c.label}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  {filteredTopics.map((topic) => (
                     <button
                       key={topic.id}
                       type="button"
                       onClick={() => askTopic(topic)}
-                      className="rounded-xl border border-stone-200 bg-white px-2.5 py-1.5 text-left text-[11px] font-medium text-slate-700 transition hover:border-indigo-300 hover:bg-indigo-50/70 hover:text-indigo-700"
+                      className="rounded-xl border border-stone-200 bg-[#FAF9F6] px-2.5 py-1.5 text-left text-[11px] font-medium text-slate-700 transition hover:border-indigo-300 hover:bg-indigo-50/70 hover:text-indigo-700"
                     >
                       {topic.question}
                     </button>
                   ))}
                 </div>
               </div>
+              <div ref={chatEndRef} />
             </div>
 
             <form
@@ -302,51 +370,98 @@ export function HelpAssistantDrawer({ onClose, onReplayTour }: HelpAssistantDraw
                 type="text"
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
-                placeholder="Ask about /save, slash commands, rollback..."
+                placeholder="Ask about books, manga, /save, proofreader, themes..."
                 className="flex-1 rounded-xl border border-stone-200 bg-[#FAF9F6] px-3 py-2 text-xs text-slate-800 focus:border-indigo-400 focus:bg-white focus:outline-none"
               />
               <button
                 type="submit"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-indigo-600 text-white hover:bg-indigo-700"
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white hover:bg-indigo-700"
                 aria-label="Ask question"
               >
                 <Send className="h-3.5 w-3.5" />
               </button>
             </form>
           </>
-        ) : (
-          /* TAB 2: Quick Visual Reference Guide */
-          <div className="flex-1 space-y-4 overflow-auto p-5 text-xs text-slate-700">
-            <section className="rounded-2xl border border-indigo-100 bg-indigo-50/50 p-4">
+        )}
+
+        {/* TAB 2: Step-by-Step Goal Playbooks */}
+        {tab === 'playbooks' && (
+          <div className="flex-1 space-y-3 overflow-auto p-4">
+            <p className="text-xs leading-relaxed text-slate-600">
+              Pick what you want to accomplish right now and follow the checklist step by step:
+            </p>
+            {GUIDED_PLAYBOOKS.map((pb) => {
+              const open = openPlaybookId === pb.id;
+              return (
+                <div
+                  key={pb.id}
+                  className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-2xs"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setOpenPlaybookId(open ? '' : pb.id)}
+                    className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left hover:bg-[#FAF9F6]"
+                  >
+                    <div className="min-w-0">
+                      <span className="inline-block rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700">
+                        {pb.badge}
+                      </span>
+                      <h3 className="mt-1 font-display text-sm font-bold text-slate-900">
+                        {pb.title}
+                      </h3>
+                      <p className="text-[11px] text-slate-500">{pb.subtitle}</p>
+                    </div>
+                    {open ? (
+                      <ChevronUp className="h-4 w-4 shrink-0 text-slate-400" />
+                    ) : (
+                      <ChevronDown className="h-4 w-4 shrink-0 text-slate-400" />
+                    )}
+                  </button>
+
+                  {open && (
+                    <ol className="space-y-2.5 border-t border-stone-100 bg-[#FAF9F6] p-4">
+                      {pb.steps.map((s, idx) => (
+                        <li key={idx} className="flex items-start gap-2.5 text-xs">
+                          <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-indigo-600 font-mono text-[10px] font-bold text-white">
+                            {idx + 1}
+                          </span>
+                          <div>
+                            <div className="font-bold text-slate-900">{s.title}</div>
+                            <p className="mt-0.5 leading-relaxed text-slate-600">{s.detail}</p>
+                          </div>
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* TAB 3: Workspace Tab Map & Slash Command Cheat Sheet */}
+        {tab === 'reference' && (
+          <div className="flex-1 space-y-4 overflow-auto p-4 text-xs text-slate-700">
+            <section className="rounded-2xl border border-indigo-100 bg-indigo-50/40 p-4">
               <h3 className="font-display text-sm font-bold text-indigo-950">
-                The 4-Step ArcKeeper Loop
+                What Every Workspace Tab Does
               </h3>
-              <ol className="mt-2.5 space-y-2 text-slate-700">
-                <li>
-                  <strong className="text-indigo-700">1. Prepare:</strong> Load a starter template
-                  or customize your Blueprint, Character Sheet, and Codex.
-                </li>
-                <li>
-                  <strong className="text-indigo-700">2. Launch / Resume:</strong> Click{' '}
-                  <strong>Copy for AI Chat</strong> and paste into Gemini AI Pro or Claude Pro.
-                </li>
-                <li>
-                  <strong className="text-indigo-700">3. Direct &amp; Play:</strong> Use{' '}
-                  <strong>Turn Chips</strong>, slash commands, d20 rolls, and{' '}
-                  <code className="rounded bg-white px-1 py-0.5 font-mono">[OOC: ...]</code> notes.
-                </li>
-                <li>
-                  <strong className="text-indigo-700">4. Sync:</strong> Send{' '}
-                  <code className="rounded bg-white px-1 py-0.5 font-mono">/save</code> in chat →
-                  paste into <strong>Import /save</strong> to preview diffs and save a rollback
-                  checkpoint.
-                </li>
-              </ol>
+              <ul className="mt-2.5 space-y-2">
+                {WORKSPACE_TAB_MAP.map((item) => (
+                  <li key={item.name} className="flex items-start gap-2">
+                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-indigo-600" />
+                    <div>
+                      <strong className="text-slate-900">{item.name}:</strong>{' '}
+                      <span className="text-slate-600">{item.purpose}</span>
+                    </div>
+                  </li>
+                ))}
+              </ul>
             </section>
 
             <section className="rounded-2xl border border-stone-200 bg-white p-4">
               <h3 className="font-display text-sm font-bold text-slate-900">
-                Favorite Slash Commands Cheat Sheet
+                Most Popular Slash Commands
               </h3>
               <div className="mt-2.5 space-y-1.5">
                 {[
@@ -375,9 +490,9 @@ export function HelpAssistantDrawer({ onClose, onReplayTour }: HelpAssistantDraw
                 Zero-Cost &amp; Privacy Guarantee
               </h3>
               <p className="mt-1.5 leading-relaxed text-slate-600">
-                Guests automatically use <strong>Local Preview Mode</strong> (stored privately in
-                their own browser). Export full <code className="font-mono">.json</code> backups
-                anytime to keep permanent copies or transfer campaigns across devices.
+                This Guide &amp; Coach runs 100% offline in your browser (zero AI API costs).
+                Visitors start automatically in private <strong>Local Preview Mode</strong> and can
+                export full <code className="font-mono">.json</code> backups anytime.
               </p>
             </section>
           </div>
