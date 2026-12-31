@@ -276,7 +276,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       'The "Codex & Relations" tab keeps your world alive so Gemini and Claude never forget relationships, secrets, or past choices.',
     steps: [
       'Characters & Affinity Graph: Manage -100 Hostile to +100 Devoted meters, hidden GM secrets, and Personal Memories—or open the interactive "Affinity Graph" view to inspect Affinity Rings, Faction Clusters, and drag sliders live!',
-      'Keyword Codex: Tag lore/clues/techniques with trigger keywords and Pin essential entries for smart prompt filtering.',
+      'Keyword Codex & Worldbuilding Blueprint: Tag lore, economy/currencies, sensory locations, politics, culture, bestiary, and artifacts across 11 categories—or click "Worldbuilding Blueprint" to check your 10-pillar depth meter, scaffold missing cards, or copy an AI expansion prompt!',
       'World Memories: Pin big player decisions & consequences — they compile under NEVER FORGET in every prompt.',
     ],
     followUpIds: ['resume-switch'],

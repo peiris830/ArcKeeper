@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { DEFAULT_SLASH_COMMANDS } from '../../data/defaultCommands';
+import { buildDeepWorldPackForVibe } from '../../data/worldbuildingTemplate';
 import { compileStoryPrompt } from '../../engine/promptCompiler';
 import {
   calcD20Modifier,
@@ -368,6 +369,7 @@ export function StoryWizardModal({ onClose, onCreateStory }: StoryWizardModalPro
     { id: createId('npc'), ...NPC_ARCHETYPE_PRESETS[2] },
   ]);
   const [openingIntro, setOpeningIntro] = useState('');
+  const [enableDeepCodex, setEnableDeepCodex] = useState(true);
 
   const [submitting, setSubmitting] = useState(false);
 
@@ -449,6 +451,15 @@ export function StoryWizardModal({ onClose, onCreateStory }: StoryWizardModalPro
         memories: [],
       }));
 
+    const deepPack = enableDeepCodex
+      ? buildDeepWorldPackForVibe(
+          currentVibe.id,
+          location.trim() || currentVibe.defaultLocation,
+          skillName.trim() || currentVibe.sampleSkillName,
+          protagName.trim() || 'Ren Arclight'
+        )
+      : null;
+
     const story: Story = {
       id: storyId,
       blueprint: {
@@ -463,7 +474,7 @@ export function StoryWizardModal({ onClose, onCreateStory }: StoryWizardModalPro
         narrativePov,
         responseLength: 'Balanced Light Novel (3–5 vivid paragraphs + dialogue)',
         customSystemRules:
-          'Never speak or make major decisions for the protagonist. Keep scenes vivid, kinetic, and emotionally grounded like a prestige anime adaptation.',
+          'Never speak or make major decisions for the protagonist. Keep scenes vivid, sensory, economically grounded (honoring [Economy] denominations & price anchors), and emotionally rich like a prestige anime adaptation.',
         bgmPreset: currentVibe.bgmPreset,
       },
       currentEpisode: 1,
@@ -509,20 +520,22 @@ export function StoryWizardModal({ onClose, onCreateStory }: StoryWizardModalPro
           : [],
       },
       characters,
-      factions: [],
-      codex: [
-        {
-          id: createId('codex'),
-          category: 'Lore',
-          title: currentVibe.sampleCodexTitle,
-          summary: currentVibe.sampleCodexSummary,
-          keywords: currentVibe.sampleCodexTitle
-            .toLowerCase()
-            .split(/\s+/)
-            .filter((w) => w.length > 3),
-          pinned: true,
-        },
-      ],
+      factions: deepPack ? deepPack.factions : [],
+      codex: deepPack
+        ? deepPack.codex
+        : [
+            {
+              id: createId('codex'),
+              category: 'Lore',
+              title: currentVibe.sampleCodexTitle,
+              summary: currentVibe.sampleCodexSummary,
+              keywords: currentVibe.sampleCodexTitle
+                .toLowerCase()
+                .split(/\s+/)
+                .filter((w) => w.length > 3),
+              pinned: true,
+            },
+          ],
       worldMemories: [],
       slashCommands: DEFAULT_SLASH_COMMANDS.map((cmd) => ({ ...cmd })),
       createdAt: now,
@@ -1050,11 +1063,32 @@ export function StoryWizardModal({ onClose, onCreateStory }: StoryWizardModalPro
                       Starting Setup
                     </div>
                     <div className="mt-0.5 text-xs font-bold text-slate-900">
-                      {npcs.length} Starter NPCs · 26 Commands
+                      {npcs.length} NPCs · {enableDeepCodex ? '12 Codex · 3 Factions' : '1 Lore Card'}
                     </div>
                     <div className="truncate text-[11px] text-slate-500">{location}</div>
                   </div>
                 </div>
+
+                {/* Deep Worldbuilding Pack Toggle */}
+                <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-2xl border border-indigo-200 bg-white/90 p-3.5">
+                  <input
+                    type="checkbox"
+                    checked={enableDeepCodex}
+                    onChange={(e) => setEnableDeepCodex(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 accent-indigo-600"
+                  />
+                  <div>
+                    <div className="text-xs font-bold text-indigo-950">
+                      Include Deep Worldbuilding Pack (Recommended — 12 Extensive Codex Cards + 3 Factions)
+                    </div>
+                    <p className="mt-0.5 text-[11px] leading-relaxed text-slate-600">
+                      Auto-populates pinned Power Laws, Economy (currencies, exchange rates, price
+                      anchors &amp; loot appraisal tiers), 4 sensory Locations, Politics, Culture,
+                      History, Bestiary, Artifacts, Street Rumors, and 3 Factions tailored to{' '}
+                      <strong>{currentVibe.label}</strong>.
+                    </p>
+                  </div>
+                </label>
               </div>
 
               <div className="rounded-2xl border border-stone-200 bg-[#FAF9F6] p-4">

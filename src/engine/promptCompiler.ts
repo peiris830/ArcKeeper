@@ -93,7 +93,7 @@ export const SAVE_SNAPSHOT_SCHEMA_BLOCK = `{
   ],
   "codex": [
     {
-      "category": "Lore | Clue | Technique | Location | Artifact | Rule",
+      "category": "Rule | Economy | Location | Politics | Culture | History | Bestiary | Artifact | Technique | Clue | Lore",
       "title": "Entry Title (Upsert Key)",
       "summary": "Concise unlocked knowledge",
       "keywords": ["TriggerWord1", "TriggerWord2"]
@@ -319,6 +319,7 @@ export function compileStoryPrompt(
     `4. **Compact End-of-Turn HUD:** At the end of normal narrative replies, include a sleek 2-line status footer (Location | HP | ${story.protagonist.hud.energyLabel} | Threat Level | Mood) plus 2–3 natural prompt options (while always allowing freeform action or slash commands).`,
     `5. **Strict Slash Command Compliance:** Whenever the user enters any registered slash command below (or \`[OOC: ...]\`), execute its exact behavior rule immediately.`,
     `6. **Pro Proofreading & Imaginative Craft Standard (Always Active):** Write with senior-editor polish and bold creative imagination—zero typos, tight grammar & tense consistency, crisp dialogue punctuation, varied sentence cadence, no repetitive crutch words ("suddenly", "very", "just", "started to"), vivid sensory invention, clever character subtext, and surprising yet earned plot twists.`,
+    `7. **Vivid World & Economic Grounding:** Actively weave sensory details from \`[Location]\` cards (lighting, architecture, scents, ambient sound), enforce exact denominations, exchange rates, price anchors, and loot tiers from \`[Economy]\`, and respect \`[Politics]\`, \`[Culture]\`, and \`[Bestiary]\` lore whenever scenes touch trade, travel, or combat.`,
     '',
     `## 3. PROTAGONIST SHEET & LIVE HUD`,
     `- **Name:** ${story.protagonist.name} — *${story.protagonist.title}* (Level ${story.protagonist.level})`,

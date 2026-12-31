@@ -53,7 +53,7 @@ const plotDirectionEnum = z.enum([
 
 /**
  * Creates an ArcKeeper McpServer instance wired to the owner's Firestore repository.
- * Registers all 15 interactive RPG, Book, Web-Novel Editor & Manga Studio tools.
+ * Registers all 16 interactive RPG, Deep Worldbuilding, Book, Web-Novel Editor & Manga Studio tools.
  */
 export function createArcKeeperMcpServer(repo: AdminStoryRepo): McpServer {
   const server = new McpServer({
@@ -441,7 +441,7 @@ export function createArcKeeperMcpServer(repo: AdminStoryRepo): McpServer {
   // 8. create_story (Create & publish a brand-new story straight into ArcKeeper Firestore!)
   server.tool(
     'create_story',
-    'Create and publish a complete new anime/light-novel RPG story directly into your ArcKeeper Cloud Library (auto-loaded with all 26 default slash commands and synced live to the web UI).',
+    'Create and publish a complete new anime/light-novel RPG story directly into your ArcKeeper Cloud Library (auto-loaded with all 26 default slash commands). IMPORTANT FOR VIVID WORLDBUILDING: Always populate 10–14+ rich Codex entries across categories (Rule, Economy, Location, Politics, Culture, History, Bestiary, Artifact, Technique, Clue, Lore) — specifically including pinned Power Laws, an [Economy] card with exact currencies/exchange rates/price anchors/loot tiers, and 3–4 sensory [Location] cards — plus 3–5 Factions and 3–5 NPCs. Call `get_worldbuilding_template` first if you want the full checklist.',
     {
       title: z.string().min(1),
       genre: z.string().min(1),
@@ -960,6 +960,55 @@ export function createArcKeeperMcpServer(repo: AdminStoryRepo): McpServer {
       const brief = compileMcpProofreadBrief(story, target, mode);
       return {
         content: [{ type: 'text', text: brief }],
+      };
+    }
+  );
+
+  // 16. get_worldbuilding_template
+  server.tool(
+    'get_worldbuilding_template',
+    'Return the complete Required Worldbuilding & Extensive Codex Depth specification (10–14+ Codex cards covering Power Laws, Economy/Currencies/Price Anchors/Loot Tiers, 3–4 Sensory Locations, Politics, Culture, History, Bestiary, Artifacts, Techniques, Rumors, plus 3–5 Factions and 3–5 NPCs) to follow before calling `create_story` or expanding a story via `commit_save_snapshot`.',
+    {
+      storyId: z
+        .string()
+        .optional()
+        .describe('Optional existing storyId to audit which worldbuilding pillars are currently missing.'),
+    },
+    async ({ storyId }) => {
+      let auditBlock = '';
+      if (storyId) {
+        const story = await repo.getStory(storyId);
+        if (story) {
+          const presentCats = new Set(story.codex.map((c) => c.category));
+          const locCount = story.codex.filter((c) => c.category === 'Location').length;
+          const wanted = ['Rule', 'Economy', 'Politics', 'Culture', 'History', 'Bestiary', 'Artifact', 'Technique', 'Clue'];
+          const missing = wanted.filter((cat) => !presentCats.has(cat as never));
+          if (locCount < 3) missing.unshift(`Location (currently ${locCount}, target 3–4)`);
+          auditBlock = `\n## Live Audit for "${story.blueprint.title}"\n- Current Codex Cards: ${story.codex.length} (target 10–14+)\n- Current Locations: ${locCount} (target 3–4)\n- Current Factions: ${story.factions.length} (target 3–5)\n- Missing / Thin Pillars: ${missing.length > 0 ? missing.join(', ') : 'All major pillars present!'}\n`;
+        }
+      }
+
+      const spec = `# ARCKEEPER — REQUIRED WORLDBUILDING & EXTENSIVE CODEX DEPTH SPECIFICATION
+${auditBlock}
+Instead of barebones starter lore, every newly created or expanded story MUST include **10–14+ rich, sensory Codex entries**, **3–5 distinct Factions**, and **3–5 vivid starting NPCs**:
+
+1. **Core Power System & World Laws (\`Rule\`, Pinned)** — Clear tiers/ranks, energy costs, casting limits/drawbacks, and what makes the protagonist's Authority/path unique.
+2. **Economy, Currency & Loot (\`Economy\`, Pinned)** — Exact denominations & exchange rates (e.g., 100 Copper = 1 Silver = 1/100 Gold or dual mortal + System currencies), 5+ concrete everyday price anchors (street meal, inn night, starter weapon, healing potion, rare relic, guild bounty), trade hubs/black markets, and loot rarity/appraisal tiers (Common → Uncommon → Rare → Epic → Mythic / Sovereign).
+3. **3–4 Key Locations (\`Location\`, Starting Hub Pinned)** — Separate cards for (a) the exact starting scene, (b) the nearest major city/academy/guild hub, (c) a memorable market/tavern/café where rumors circulate, and (d) the first starter dungeon/frontier/anomaly zone—each rich with concrete sensory details (lighting, architecture, scents, ambient sounds, hazards).
+4. **Political Landscape & Enforcement Laws (\`Politics\`, Pinned)** — Ruling crowns/councils/corporations, cold wars, borders, registration/magic laws, and who polices power users.
+5. **Everyday Culture, Cuisine & Calendar (\`Culture\`)** — Greetings, signature foods & drinks, fashion/rank markers, festivals, transit/comms, and moons/calendar.
+6. **History, Creation Myth & Turning-Point Eras (\`History\`)** — Founding myth, past cataclysm, famous legends, and an unresolved mystery linked to the protagonist.
+7. **Threats, Bestiary & Hazard Tiers (\`Bestiary\`)** — Enemy/anomaly rank ladder (F→S / Calamity), iconic local threats, weaknesses, and harvestable drops/bounties.
+8. **Relics, Artifacts & Crafting/Appraisal (\`Artifact\`)** — Storied relics, crafting materials, enchantment/upgrade rules, and cursed/contraband items.
+9. **Techniques, Fighting/Magic Schools & Guild Exams (\`Technique\`)** — Famous traditions, academy curricula, promotion exams, and forbidden arts.
+10. **Active Rumors, Bounties & Unsolved Mysteries (\`Clue\`)** — 3–4 immediate Episode 1 plot hooks (tavern whisper, priced bounty, ominous omen).
+11. **3–5 Deep Factions** — Reputation (-100..+100), stance, public role, territory, and hidden agenda.
+12. **3–5 Vivid Starting NPCs** — Distinct roles, speech quirks, initial affinity, and GM-only hidden secrets.
+
+Valid Codex Categories: \`Rule\`, \`Economy\`, \`Location\`, \`Politics\`, \`Culture\`, \`History\`, \`Bestiary\`, \`Artifact\`, \`Technique\`, \`Clue\`, \`Lore\`.`;
+
+      return {
+        content: [{ type: 'text', text: spec }],
       };
     }
   );

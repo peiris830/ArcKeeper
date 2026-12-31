@@ -22,12 +22,17 @@ import {
 } from '../types.js';
 
 const VALID_CODEX_CATEGORIES: CodexCategory[] = [
-  'Lore',
-  'Clue',
-  'Technique',
-  'Location',
-  'Artifact',
   'Rule',
+  'Economy',
+  'Location',
+  'Politics',
+  'Culture',
+  'History',
+  'Bestiary',
+  'Artifact',
+  'Technique',
+  'Clue',
+  'Lore',
 ];
 
 function normalizeCodexCategory(raw: string): CodexCategory {

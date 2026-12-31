@@ -64,7 +64,18 @@ export interface FactionReputation {
   notes: string;
 }
 
-export type CodexCategory = 'Lore' | 'Clue' | 'Technique' | 'Location' | 'Artifact' | 'Rule';
+export type CodexCategory =
+  | 'Rule'
+  | 'Economy'
+  | 'Location'
+  | 'Politics'
+  | 'Culture'
+  | 'History'
+  | 'Bestiary'
+  | 'Artifact'
+  | 'Technique'
+  | 'Clue'
+  | 'Lore';
 
 export interface CodexEntry {
   id: string;

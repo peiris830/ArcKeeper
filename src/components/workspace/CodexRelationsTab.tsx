@@ -3,6 +3,7 @@ import {
   Bookmark,
   Flag,
   HeartHandshake,
+  Layers,
   Lock,
   Network,
   Pin,
@@ -14,6 +15,11 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import {
+  ALL_CODEX_CATEGORIES,
+  evaluateWorldbuildingCoverage,
+  WORLDBUILDING_PILLARS,
+} from '../../data/worldbuildingTemplate';
+import {
   createId,
   getAffinityTier,
   type CharacterRelation,
@@ -23,6 +29,7 @@ import {
   type Story,
   type WorldMemory,
 } from '../../types/story';
+import { WorldbuildingTemplateModal } from '../modals/WorldbuildingTemplateModal';
 import { RelationshipGraphPanel } from './RelationshipGraphPanel';
 
 interface CodexRelationsTabProps {
@@ -32,20 +39,16 @@ interface CodexRelationsTabProps {
 
 type SubView = 'characters' | 'graph' | 'factions' | 'codex' | 'memories';
 
-const CODEX_CATEGORIES: CodexCategory[] = [
-  'Lore',
-  'Clue',
-  'Technique',
-  'Location',
-  'Artifact',
-  'Rule',
-];
+const CODEX_CATEGORIES: CodexCategory[] = ALL_CODEX_CATEGORIES;
 
 export function CodexRelationsTab({ story, onChange }: CodexRelationsTabProps) {
   const [subView, setSubView] = useState<SubView>('characters');
   const [codexSearch, setCodexSearch] = useState('');
   const [codexCategory, setCodexCategory] = useState<'All' | CodexCategory>('All');
   const [memoryDraftByChar, setMemoryDraftByChar] = useState<Record<string, string>>({});
+  const [showWorldBlueprint, setShowWorldBlueprint] = useState(false);
+
+  const worldCoverage = evaluateWorldbuildingCoverage(story);
 
   // Characters CRUD
   const addCharacter = () => {
@@ -241,26 +244,40 @@ export function CodexRelationsTab({ story, onChange }: CodexRelationsTabProps) {
           ))}
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            if (subView === 'characters' || subView === 'graph') addCharacter();
-            if (subView === 'factions') addFaction();
-            if (subView === 'codex') addCodex();
-            if (subView === 'memories') addWorldMemory();
-          }}
-          className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-indigo-50 px-3.5 py-2 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100 sm:w-auto"
-        >
-          <Plus className="h-3.5 w-3.5" />
-          Add{' '}
-          {subView === 'characters' || subView === 'graph'
-            ? 'Character'
-            : subView === 'factions'
-            ? 'Faction'
-            : subView === 'codex'
-            ? 'Codex Card'
-            : 'Memory'}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowWorldBlueprint(true)}
+            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-indigo-200 bg-white px-3 py-2 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-50 sm:flex-none"
+          >
+            <Layers className="h-3.5 w-3.5 shrink-0" />
+            <span>Worldbuilding Blueprint</span>
+            <span className="rounded-full bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700">
+              {worldCoverage.coveredIds.size}/{WORLDBUILDING_PILLARS.length}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              if (subView === 'characters' || subView === 'graph') addCharacter();
+              if (subView === 'factions') addFaction();
+              if (subView === 'codex') addCodex();
+              if (subView === 'memories') addWorldMemory();
+            }}
+            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-indigo-50 px-3.5 py-2 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100 sm:flex-none"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Add{' '}
+            {subView === 'characters' || subView === 'graph'
+              ? 'Character'
+              : subView === 'factions'
+              ? 'Faction'
+              : subView === 'codex'
+              ? 'Codex Card'
+              : 'Memory'}
+          </button>
+        </div>
       </div>
 
       {/* INTERACTIVE RELATIONSHIP & FACTION GRAPH */}
@@ -754,6 +771,20 @@ export function CodexRelationsTab({ story, onChange }: CodexRelationsTabProps) {
             </div>
           )}
         </div>
+      )}
+      {/* Deep Worldbuilding Blueprint Modal */}
+      {showWorldBlueprint && (
+        <WorldbuildingTemplateModal
+          story={story}
+          onClose={() => setShowWorldBlueprint(false)}
+          onScaffoldCards={(newCards) => {
+            onChange((prev) => ({
+              ...prev,
+              codex: [...newCards, ...prev.codex],
+            }));
+            setSubView('codex');
+          }}
+        />
       )}
     </div>
   );
