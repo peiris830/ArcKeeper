@@ -1,4 +1,4 @@
-import type { EpisodeRecord, Story } from './story';
+import type { BookChapter, EpisodeRecord, Story } from './story';
 
 export interface SaveSnapshotHud {
   hp: number;
@@ -105,6 +105,7 @@ export interface StoryBackupBundle {
   story: Story;
   episodes: EpisodeRecord[];
   snapshots: SnapshotRecord[];
+  chapters?: BookChapter[];
 }
 
 export interface DiffItem {

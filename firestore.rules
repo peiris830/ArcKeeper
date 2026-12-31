@@ -25,6 +25,10 @@ service cloud.firestore {
         match /snapshots/{snapshotId} {
           allow read, write: if isAuthorizedOwner(uid);
         }
+
+        match /chapters/{chapterId} {
+          allow read, write: if isAuthorizedOwner(uid);
+        }
       }
     }
 

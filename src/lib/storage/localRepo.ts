@@ -1,5 +1,5 @@
 import type { SnapshotRecord, StoryBackupBundle } from '../../types/snapshot';
-import { createId, type EpisodeRecord, type Story } from '../../types/story';
+import { createId, type BookChapter, type EpisodeRecord, type Story } from '../../types/story';
 import type { DuplicateOptions, StoryRepository, Unsubscribe } from './repository';
 
 const STORAGE_KEY = 'arckeeper_local_v1';
@@ -8,6 +8,7 @@ interface LocalDatabase {
   stories: Record<string, Story>;
   episodes: Record<string, EpisodeRecord[]>;
   snapshots: Record<string, SnapshotRecord[]>;
+  chapters: Record<string, BookChapter[]>;
 }
 
 const listeners = new Set<() => void>();
@@ -16,16 +17,17 @@ function readDb(): LocalDatabase {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) {
-      return { stories: {}, episodes: {}, snapshots: {} };
+      return { stories: {}, episodes: {}, snapshots: {}, chapters: {} };
     }
     const parsed = JSON.parse(raw) as Partial<LocalDatabase>;
     return {
       stories: parsed.stories ?? {},
       episodes: parsed.episodes ?? {},
       snapshots: parsed.snapshots ?? {},
+      chapters: parsed.chapters ?? {},
     };
   } catch {
-    return { stories: {}, episodes: {}, snapshots: {} };
+    return { stories: {}, episodes: {}, snapshots: {}, chapters: {} };
   }
 }
 
@@ -44,6 +46,19 @@ function sortEpisodes(episodes: EpisodeRecord[]): EpisodeRecord[] {
 
 function sortSnapshots(snapshots: SnapshotRecord[]): SnapshotRecord[] {
   return [...snapshots].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+function sortChapters(chapters: BookChapter[]): BookChapter[] {
+  return [...chapters].sort(
+    (a, b) => (a.volumeNumber ?? 1) - (b.volumeNumber ?? 1) || a.chapterNumber - b.chapterNumber
+  );
+}
+
+function mergeLegacyChapters(story: Story | undefined, subChapters: BookChapter[]): BookChapter[] {
+  const byId = new Map<string, BookChapter>();
+  for (const ch of story?.bookChapters ?? []) byId.set(ch.id, ch);
+  for (const ch of subChapters) byId.set(ch.id, ch);
+  return sortChapters([...byId.values()]);
 }
 
 export class LocalStoryRepository implements StoryRepository {
@@ -95,6 +110,7 @@ export class LocalStoryRepository implements StoryRepository {
     delete db.stories[storyId];
     delete db.episodes[storyId];
     delete db.snapshots[storyId];
+    delete db.chapters[storyId];
     writeDb(db);
   }
 
@@ -200,6 +216,50 @@ export class LocalStoryRepository implements StoryRepository {
     writeDb(db);
   }
 
+  async listChapters(storyId: string): Promise<BookChapter[]> {
+    const db = readDb();
+    return mergeLegacyChapters(db.stories[storyId], db.chapters[storyId] ?? []);
+  }
+
+  subscribeChapters(storyId: string, onChange: (chapters: BookChapter[]) => void): Unsubscribe {
+    const emit = () => {
+      const db = readDb();
+      onChange(mergeLegacyChapters(db.stories[storyId], db.chapters[storyId] ?? []));
+    };
+    emit();
+    return this.subscribeInternal(emit);
+  }
+
+  async saveChapter(storyId: string, chapter: BookChapter): Promise<void> {
+    const db = readDb();
+    const list = [...(db.chapters[storyId] ?? [])];
+    const updated: BookChapter = { ...chapter, updatedAt: new Date().toISOString() };
+    const idx = list.findIndex((c) => c.id === chapter.id);
+    if (idx >= 0) list[idx] = updated;
+    else list.push(updated);
+    db.chapters[storyId] = list;
+    // Remove duplicate legacy entry if present on story doc
+    if (db.stories[storyId]?.bookChapters?.length) {
+      db.stories[storyId] = {
+        ...db.stories[storyId],
+        bookChapters: db.stories[storyId].bookChapters!.filter((c) => c.id !== chapter.id),
+      };
+    }
+    writeDb(db);
+  }
+
+  async deleteChapter(storyId: string, chapterId: string): Promise<void> {
+    const db = readDb();
+    db.chapters[storyId] = (db.chapters[storyId] ?? []).filter((c) => c.id !== chapterId);
+    if (db.stories[storyId]?.bookChapters?.length) {
+      db.stories[storyId] = {
+        ...db.stories[storyId],
+        bookChapters: db.stories[storyId].bookChapters!.filter((c) => c.id !== chapterId),
+      };
+    }
+    writeDb(db);
+  }
+
   async exportStoryBundle(storyId: string): Promise<StoryBackupBundle> {
     const db = readDb();
     const story = db.stories[storyId];
@@ -210,6 +270,7 @@ export class LocalStoryRepository implements StoryRepository {
       story: structuredClone(story),
       episodes: sortEpisodes(db.episodes[storyId] ?? []),
       snapshots: sortSnapshots(db.snapshots[storyId] ?? []),
+      chapters: mergeLegacyChapters(story, db.chapters[storyId] ?? []),
     };
   }
 
@@ -217,10 +278,12 @@ export class LocalStoryRepository implements StoryRepository {
     const db = readDb();
     const now = new Date().toISOString();
     const newId = createId('story');
+    const allChapters = mergeLegacyChapters(bundle.story, bundle.chapters ?? []);
     const importedStory: Story = {
       ...structuredClone(bundle.story),
       id: newId,
       worldMemories: bundle.story.worldMemories ?? [],
+      bookChapters: [],
       updatedAt: now,
     };
 
@@ -232,6 +295,10 @@ export class LocalStoryRepository implements StoryRepository {
     db.snapshots[newId] = (bundle.snapshots ?? []).map((snap) => ({
       ...structuredClone(snap),
       id: createId('snap'),
+    }));
+    db.chapters[newId] = allChapters.map((ch) => ({
+      ...structuredClone(ch),
+      id: createId('ch'),
     }));
 
     writeDb(db);

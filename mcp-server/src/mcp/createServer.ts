@@ -1,10 +1,11 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import {
+  buildChapterRecordForUpsert,
   buildNewStoryFromInput,
   compileMcpBookAdaptationBrief,
+  compileMcpMangaVolumeBrief,
   compileMcpStoryContext,
-  upsertBookChapterOnStory,
 } from '../engine/storyEngine.js';
 import type { AdminStoryRepo } from '../firebase/adminRepo.js';
 import { calcD20Modifier, formatModifier, getAffinityLabel } from '../types.js';
@@ -50,7 +51,7 @@ const plotDirectionEnum = z.enum([
 
 /**
  * Creates an ArcKeeper McpServer instance wired to the owner's Firestore repository.
- * Registers all 13 interactive RPG & Book Studio tools.
+ * Registers all 14 interactive RPG, Book & Manga Studio tools.
  */
 export function createArcKeeperMcpServer(repo: AdminStoryRepo): McpServer {
   const server = new McpServer({
@@ -666,9 +667,9 @@ export function createArcKeeperMcpServer(repo: AdminStoryRepo): McpServer {
       format: bookFormatEnum.default('light-novel'),
       plotDirection: plotDirectionEnum.default('canon-faithful'),
       volumeNumber: z.number().int().min(1).max(20).default(1),
-      totalVolumes: z.number().int().min(1).max(10).optional(),
+      totalVolumes: z.number().int().min(1).max(12).optional(),
       chapterNumber: z.number().int().min(1).optional(),
-      chaptersInVolume: z.number().int().min(1).max(20).optional(),
+      chaptersInVolume: z.number().int().min(1).max(60).optional(),
       branchingPaths: z
         .array(z.string())
         .optional()
@@ -702,10 +703,11 @@ export function createArcKeeperMcpServer(repo: AdminStoryRepo): McpServer {
           content: [{ type: 'text', text: `Story "${storyId}" not found.` }],
         };
       }
-      const episodes = await repo.listEpisodes(storyId);
-      const existing = (story.bookChapters ?? []).filter(
-        (c) => (c.volumeNumber ?? 1) === volumeNumber
-      );
+      const [episodes, allChapters] = await Promise.all([
+        repo.listEpisodes(storyId),
+        repo.listChapters(storyId),
+      ]);
+      const existing = allChapters.filter((c) => (c.volumeNumber ?? 1) === volumeNumber);
       const nextChapterNum =
         chapterNumber ??
         (existing.length > 0 ? Math.max(...existing.map((c) => c.chapterNumber)) + 1 : 1);
@@ -724,6 +726,7 @@ export function createArcKeeperMcpServer(repo: AdminStoryRepo): McpServer {
         chapterGoal,
         targetWordCount,
         continuityBridge,
+        existingChapters: allChapters,
       });
 
       return {
@@ -771,7 +774,8 @@ export function createArcKeeperMcpServer(repo: AdminStoryRepo): McpServer {
         };
       }
 
-      const { updatedStory, chapter, isNew } = upsertBookChapterOnStory(story, {
+      const existingChapters = await repo.listChapters(storyId);
+      const { chapter, isNew } = buildChapterRecordForUpsert(existingChapters, {
         volumeNumber,
         volumeTitle,
         chapterNumber,
@@ -783,7 +787,8 @@ export function createArcKeeperMcpServer(repo: AdminStoryRepo): McpServer {
         content,
       });
 
-      await repo.saveStory(updatedStory);
+      await repo.saveChapter(storyId, chapter);
+      const updatedCount = isNew ? existingChapters.length + 1 : existingChapters.length;
 
       const wordCount = chapter.content.split(/\s+/).filter(Boolean).length;
       return {
@@ -802,10 +807,10 @@ export function createArcKeeperMcpServer(repo: AdminStoryRepo): McpServer {
                 format: chapter.format,
                 plotDirection: chapter.plotDirection,
                 wordCount,
-                totalChaptersInBook: (updatedStory.bookChapters ?? []).length,
+                totalChaptersInBook: updatedCount,
                 message: `Saved Vol. ${chapter.volumeNumber ?? 1} ${
                   chapter.routeLabel ? chapter.routeLabel : `Chapter ${chapter.chapterNumber}`
-                }: "${chapter.title}" (${wordCount} words). Ready to export in ArcKeeper Book Studio!`,
+                }: "${chapter.title}" (${wordCount} words) to unlimited chapters subcollection!`,
               },
               null,
               2
@@ -833,27 +838,78 @@ export function createArcKeeperMcpServer(repo: AdminStoryRepo): McpServer {
         };
       }
 
-      const chapters = [...(story.bookChapters ?? [])]
-        .sort(
-          (a, b) => (a.volumeNumber ?? 1) - (b.volumeNumber ?? 1) || a.chapterNumber - b.chapterNumber
-        )
-        .map((c) => ({
-          chapterId: c.id,
-          volumeNumber: c.volumeNumber ?? 1,
-          volumeTitle: c.volumeTitle ?? null,
-          chapterNumber: c.chapterNumber,
-          routeLabel: c.routeLabel ?? null,
-          title: c.title,
-          format: c.format,
-          plotDirection: c.plotDirection,
-          divergenceNote: c.divergenceNote ?? null,
-          wordCount: c.content.split(/\s+/).filter(Boolean).length,
-          updatedAt: c.updatedAt,
-          ...(includeContent ? { content: c.content } : {}),
-        }));
+      const allChapters = await repo.listChapters(storyId);
+      const chapters = allChapters.map((c) => ({
+        chapterId: c.id,
+        volumeNumber: c.volumeNumber ?? 1,
+        volumeTitle: c.volumeTitle ?? null,
+        chapterNumber: c.chapterNumber,
+        routeLabel: c.routeLabel ?? null,
+        title: c.title,
+        format: c.format,
+        plotDirection: c.plotDirection,
+        divergenceNote: c.divergenceNote ?? null,
+        wordCount: c.content.split(/\s+/).filter(Boolean).length,
+        updatedAt: c.updatedAt,
+        ...(includeContent ? { content: c.content } : {}),
+      }));
 
       return {
         content: [{ type: 'text', text: JSON.stringify(chapters, null, 2) }],
+      };
+    }
+  );
+
+  // 14. prepare_manga_volume
+  server.tool(
+    'prepare_manga_volume',
+    'Prepare an Illustrated Manga Mini-Volume production brief (Turn 1 Storyboard + Character Reference Sheet + Cover, followed by 2–3 page image batches) tuned for Gemini/AI manga image generation.',
+    {
+      storyId: z.string(),
+      volumeNumber: z.number().int().min(1).max(50).default(1),
+      totalPages: z.number().int().min(4).max(30).default(10),
+      batchSize: z.union([z.literal(2), z.literal(3)]).default(3),
+      artFinish: z.enum(['bw-screentone', 'full-color', 'vertical-webtoon']).default('full-color'),
+      readingDirection: z.enum(['rtl', 'ltr']).default('rtl'),
+      plotDirection: plotDirectionEnum.default('canon-faithful'),
+      spotlightCharacter: z.string().optional(),
+      customDivergence: z.string().optional(),
+      volumeFocus: z.string().optional(),
+    },
+    async ({
+      storyId,
+      volumeNumber,
+      totalPages,
+      batchSize,
+      artFinish,
+      readingDirection,
+      plotDirection,
+      spotlightCharacter,
+      customDivergence,
+      volumeFocus,
+    }) => {
+      const story = await repo.getStory(storyId);
+      if (!story) {
+        return {
+          isError: true,
+          content: [{ type: 'text', text: `Story "${storyId}" not found.` }],
+        };
+      }
+      const episodes = await repo.listEpisodes(storyId);
+      const brief = compileMcpMangaVolumeBrief(story, episodes, {
+        volumeNumber,
+        totalPages,
+        batchSize,
+        artFinish,
+        readingDirection,
+        plotDirection,
+        spotlightCharacter,
+        customDivergence,
+        volumeFocus,
+      });
+
+      return {
+        content: [{ type: 'text', text: brief }],
       };
     }
   );

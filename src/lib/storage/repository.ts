@@ -1,5 +1,5 @@
 import type { SnapshotRecord, StoryBackupBundle } from '../../types/snapshot';
-import type { EpisodeRecord, Story } from '../../types/story';
+import type { BookChapter, EpisodeRecord, Story } from '../../types/story';
 
 export type Unsubscribe = () => void;
 
@@ -45,6 +45,16 @@ export interface StoryRepository {
   ): Unsubscribe;
   saveSnapshotRecord(storyId: string, snapshot: SnapshotRecord): Promise<void>;
   deleteSnapshotRecord(storyId: string, snapshotId: string): Promise<void>;
+
+  // Book Chapters subcollection (unlimited book/series length!)
+  listChapters(storyId: string): Promise<BookChapter[]>;
+  subscribeChapters(
+    storyId: string,
+    onChange: (chapters: BookChapter[]) => void,
+    onError?: (err: Error) => void
+  ): Unsubscribe;
+  saveChapter(storyId: string, chapter: BookChapter): Promise<void>;
+  deleteChapter(storyId: string, chapterId: string): Promise<void>;
 
   // Full JSON backup export/import
   exportStoryBundle(storyId: string): Promise<StoryBackupBundle>;

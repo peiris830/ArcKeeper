@@ -785,6 +785,7 @@ export function compileMcpBookAdaptationBrief(
     chapterGoal?: string;
     targetWordCount?: number;
     continuityBridge?: string;
+    existingChapters?: BookChapter[];
   }
 ): string {
   const fmt = BOOK_FORMAT_GUIDES[options.format];
@@ -792,7 +793,7 @@ export function compileMcpBookAdaptationBrief(
   const scope = options.scope ?? 'chapter';
   const volNum = options.volumeNumber ?? 1;
   const totalVols = scope === 'multi-volume' ? Math.max(2, options.totalVolumes ?? 3) : 1;
-  const existingChapters = [...(story.bookChapters ?? [])].sort(
+  const existingChapters = [...(options.existingChapters ?? story.bookChapters ?? [])].sort(
     (a, b) => (a.volumeNumber ?? 1) - (b.volumeNumber ?? 1) || a.chapterNumber - b.chapterNumber
   );
 
@@ -922,8 +923,79 @@ export function compileMcpBookAdaptationBrief(
   ].join('\n');
 }
 
-export function upsertBookChapterOnStory(
+export function compileMcpMangaVolumeBrief(
   story: Story,
+  episodes: EpisodeRecord[],
+  options: {
+    volumeNumber: number;
+    totalPages: number;
+    batchSize: 2 | 3;
+    artFinish: 'bw-screentone' | 'full-color' | 'vertical-webtoon';
+    readingDirection: 'rtl' | 'ltr';
+    plotDirection: PlotDirection;
+    spotlightCharacter?: string;
+    customDivergence?: string;
+    volumeFocus?: string;
+  }
+): string {
+  const finishGuide =
+    options.artFinish === 'bw-screentone'
+      ? 'Black-and-White Screentone Manga: crisp Japanese ink linework, halftones, dynamic speedlines, high-contrast lighting, crisp white speech bubbles.'
+      : options.artFinish === 'vertical-webtoon'
+      ? 'Full-Color Vertical Webtoon: tall vertical scroll panels, luminous colors, glowing effects, clean readable dialogue bubbles.'
+      : 'Full-Color Anime Manga: luminous cel-shaded anime illustration matching the story Visual Style, clean white speech bubbles.';
+
+  const castVisuals = [
+    `- **Protagonist — ${story.protagonist.name}** (${story.protagonist.title}): ${
+      story.protagonist.appearance || 'Expressive anime lead matching the story genre.'
+    }`,
+    ...story.characters.slice(0, 6).map(
+      (c) =>
+        `- **${c.name}** (${c.role}, ${c.faction}, Affinity ${c.affinity}): ${
+          c.archetype ? `${c.archetype}. ` : ''
+        }${c.notes || ''}`
+    ),
+  ].join('\n');
+
+  const epContext =
+    episodes.length > 0
+      ? [...episodes]
+          .sort((a, b) => a.episodeNumber - b.episodeNumber)
+          .slice(-4)
+          .map((e) => `- Ep. ${e.episodeNumber} (${e.title}): ${e.summary}`)
+          .join('\n')
+      : `- Opening Scene: ${story.blueprint.openingIntro}`;
+
+  return [
+    `# ARCKEEPER ILLUSTRATED MANGA MINI-VOLUME BRIEF — ${story.blueprint.title} (VOLUME ${options.volumeNumber})`,
+    '',
+    `- **Story ID:** \`${story.id}\``,
+    `- **Total Pages:** ${options.totalPages} pages (generate in **${options.batchSize}-page image batches** across turns to avoid tool timeouts and prevent outfit/face drift!)`,
+    `- **Art Finish:** ${finishGuide}`,
+    `- **Reading Flow:** ${options.readingDirection === 'rtl' ? 'Right-to-Left (Japanese Manga)' : 'Left-to-Right (Comic/Webtoon)'}`,
+    `- **Plot Direction:** ${options.plotDirection}`,
+    ...(options.spotlightCharacter ? [`- **Spotlight Character:** ${options.spotlightCharacter}`] : []),
+    ...(options.customDivergence ? [`- **What-If Twist:** ${options.customDivergence}`] : []),
+    ...(options.volumeFocus ? [`- **Volume Focus:** ${options.volumeFocus}`] : []),
+    '',
+    `## CAST VISUAL LOCK`,
+    castVisuals,
+    '',
+    `## STORY CONTEXT`,
+    `- **Visual Style:** ${story.blueprint.visualStyle}`,
+    `- **Premise:** ${story.blueprint.premise}`,
+    epContext,
+    '',
+    `---`,
+    `## 3-STAGE WORKFLOW`,
+    `1. **Turn 1 (Now):** Write the complete ${options.totalPages}-page panel-by-panel storyboard script (and optionally save the script via \`save_book_chapter\` with \`format: "manga-storyboard"\`), then generate **Image 1: Character Reference Sheet** and **Image 2: Volume ${options.volumeNumber} Cover**. Pause for user inspection.`,
+    `2. **Batch Turns:** Generate ${options.batchSize} illustrated pages per turn (Pages 1–${options.batchSize}, etc.), strictly matching the Turn 1 Character Reference Sheet.`,
+    `3. **Final Assembly:** User can download all pages and drop them into ArcKeeper Book Studio → Illustrated Manga Studio to bundle into a \`.cbz\`, Full-Bleed Manga \`.pdf\`, or Interactive Manga Reader \`.html\`!`,
+  ].join('\n');
+}
+
+export function buildChapterRecordForUpsert(
+  existingChapters: BookChapter[],
   input: {
     volumeNumber?: number;
     volumeTitle?: string;
@@ -935,38 +1007,38 @@ export function upsertBookChapterOnStory(
     divergenceNote?: string;
     content: string;
   }
-): { updatedStory: Story; chapter: BookChapter; isNew: boolean } {
+): { chapter: BookChapter; isNew: boolean } {
   const now = new Date().toISOString();
   const volNum = input.volumeNumber ?? 1;
   const routeKey = (input.routeLabel ?? '').trim().toLowerCase();
-  const list = [...(story.bookChapters ?? [])];
-  const idx = list.findIndex(
+  const existing = existingChapters.find(
     (c) =>
       (c.volumeNumber ?? 1) === volNum &&
       c.chapterNumber === input.chapterNumber &&
       (c.routeLabel ?? '').trim().toLowerCase() === routeKey
   );
 
-  let chapter: BookChapter;
-  let isNew = false;
-
-  if (idx >= 0) {
-    chapter = {
-      ...list[idx],
-      volumeNumber: volNum,
-      volumeTitle: input.volumeTitle?.trim() || list[idx].volumeTitle,
-      title: input.title.trim(),
-      format: input.format,
-      plotDirection: input.plotDirection,
-      routeLabel: input.routeLabel?.trim() || list[idx].routeLabel,
-      divergenceNote: input.divergenceNote?.trim() || list[idx].divergenceNote,
-      content: input.content.trim(),
-      updatedAt: now,
+  if (existing) {
+    return {
+      isNew: false,
+      chapter: {
+        ...existing,
+        volumeNumber: volNum,
+        volumeTitle: input.volumeTitle?.trim() || existing.volumeTitle,
+        title: input.title.trim(),
+        format: input.format,
+        plotDirection: input.plotDirection,
+        routeLabel: input.routeLabel?.trim() || existing.routeLabel,
+        divergenceNote: input.divergenceNote?.trim() || existing.divergenceNote,
+        content: input.content.trim(),
+        updatedAt: now,
+      },
     };
-    list[idx] = chapter;
-  } else {
-    isNew = true;
-    chapter = {
+  }
+
+  return {
+    isNew: true,
+    chapter: {
       id: createId('ch'),
       volumeNumber: volNum,
       volumeTitle: input.volumeTitle?.trim(),
@@ -979,21 +1051,6 @@ export function upsertBookChapterOnStory(
       content: input.content.trim(),
       createdAt: now,
       updatedAt: now,
-    };
-    list.push(chapter);
-  }
-
-  list.sort(
-    (a, b) => (a.volumeNumber ?? 1) - (b.volumeNumber ?? 1) || a.chapterNumber - b.chapterNumber
-  );
-
-  return {
-    updatedStory: {
-      ...story,
-      bookChapters: list,
-      updatedAt: now,
     },
-    chapter,
-    isNew,
   };
 }

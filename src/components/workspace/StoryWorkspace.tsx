@@ -51,12 +51,15 @@ export function StoryWorkspace({
     story,
     episodes,
     snapshots,
+    chapters,
     loading,
     savingState,
     error,
     updateStory,
     saveEpisode,
     deleteEpisode,
+    saveChapter,
+    deleteChapter,
     createManualCheckpoint,
     commitSaveSnapshot,
     rollbackToSnapshot,
@@ -150,7 +153,7 @@ export function StoryWorkspace({
       id: 'book',
       label: 'Book Studio',
       icon: BookOpenText,
-      badge: (story.bookChapters ?? []).length || undefined,
+      badge: chapters.length || undefined,
     },
     {
       id: 'commands',
@@ -311,7 +314,13 @@ export function StoryWorkspace({
         />
       )}
       {activeTab === 'book' && (
-        <BookStudioTab story={story} episodes={episodes} onChange={updateStory} />
+        <BookStudioTab
+          story={story}
+          episodes={episodes}
+          chapters={chapters}
+          onSaveChapter={saveChapter}
+          onDeleteChapter={deleteChapter}
+        />
       )}
       {activeTab === 'commands' && <SlashCommandsTab story={story} onChange={updateStory} />}
 

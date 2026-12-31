@@ -9,6 +9,7 @@ import {
   FileCode2,
   FileText,
   GitBranch,
+  Image,
   Layers,
   Plus,
   Printer,
@@ -38,21 +39,24 @@ import type {
   PlotDirection,
   Story,
 } from '../../types/story';
+import { MangaStudioPanel } from './MangaStudioPanel';
 
 interface BookStudioTabProps {
   story: Story;
   episodes: EpisodeRecord[];
-  onChange: (updater: (prev: Story) => Story) => void;
+  chapters: BookChapter[];
+  onSaveChapter: (chapter: BookChapter) => Promise<void>;
+  onDeleteChapter: (chapterId: string) => Promise<void>;
 }
 
-export function BookStudioTab({ story, episodes, onChange }: BookStudioTabProps) {
-  const chapters = useMemo(
-    () =>
-      [...(story.bookChapters ?? [])].sort(
-        (a, b) => (a.volumeNumber ?? 1) - (b.volumeNumber ?? 1) || a.chapterNumber - b.chapterNumber
-      ),
-    [story.bookChapters]
-  );
+export function BookStudioTab({
+  story,
+  episodes,
+  chapters,
+  onSaveChapter,
+  onDeleteChapter,
+}: BookStudioTabProps) {
+  const [studioMode, setStudioMode] = useState<'prose' | 'manga'>('prose');
 
   const availableVolumes = useMemo(() => {
     const set = new Set<number>(chapters.map((c) => c.volumeNumber ?? 1));
@@ -118,10 +122,12 @@ export function BookStudioTab({ story, episodes, onChange }: BookStudioTabProps)
         customDivergence,
         chapterGoal,
         continuityBridge,
+        existingChaptersOverride: chapters,
       }),
     [
       story,
       episodes,
+      chapters,
       scope,
       format,
       plotDirection,
@@ -137,6 +143,16 @@ export function BookStudioTab({ story, episodes, onChange }: BookStudioTabProps)
       continuityBridge,
     ]
   );
+
+  // Live estimated book length & standard book page math
+  const plannedBookEstimate = useMemo(() => {
+    const vols = scope === 'multi-volume' ? totalVolumes : 1;
+    const chTotal = scope === 'single-chapter' ? 1 : vols * chaptersPerVolume;
+    const totalWords = chTotal * wordsPerChapter;
+    const lnPages = Math.max(1, Math.round(totalWords / 240));
+    const novelPages = Math.max(1, Math.round(totalWords / 280));
+    return { chTotal, totalWords, lnPages, novelPages };
+  }, [scope, totalVolumes, chaptersPerVolume, wordsPerChapter]);
 
   const firstPartTokens = useMemo(
     () => estimateTokens(promptQueue[0]?.prompt ?? ''),
@@ -170,9 +186,10 @@ export function BookStudioTab({ story, episodes, onChange }: BookStudioTabProps)
     authorName,
     includeCastAppendix,
     includeCodexAppendix,
+    chaptersOverride: chapters,
   };
 
-  const savePastedChapters = () => {
+  const savePastedChapters = async () => {
     if (!draftContent.trim()) return;
     const volChapters = chapters.filter((c) => (c.volumeNumber ?? 1) === importVolumeNumber);
     const nextStartNum =
@@ -190,10 +207,9 @@ export function BookStudioTab({ story, episodes, onChange }: BookStudioTabProps)
       parsed[0].title = draftTitle.trim();
     }
 
-    onChange((prev) => ({
-      ...prev,
-      bookChapters: [...(prev.bookChapters ?? []), ...parsed],
-    }));
+    for (const ch of parsed) {
+      await onSaveChapter(ch);
+    }
 
     setDraftTitle('');
     setDraftContent('');
@@ -208,24 +224,54 @@ export function BookStudioTab({ story, episodes, onChange }: BookStudioTabProps)
     window.setTimeout(() => setImportNotice(null), 3500);
   };
 
-  const updateChapter = (id: string, patch: Partial<BookChapter>) => {
-    onChange((prev) => ({
-      ...prev,
-      bookChapters: (prev.bookChapters ?? []).map((c) =>
-        c.id === id ? { ...c, ...patch, updatedAt: new Date().toISOString() } : c
-      ),
-    }));
+  const updateChapter = (ch: BookChapter, patch: Partial<BookChapter>) => {
+    void onSaveChapter({ ...ch, ...patch, updatedAt: new Date().toISOString() });
   };
 
   const deleteChapter = (id: string) => {
-    onChange((prev) => ({
-      ...prev,
-      bookChapters: (prev.bookChapters ?? []).filter((c) => c.id !== id),
-    }));
+    void onDeleteChapter(id);
   };
 
   return (
     <div className="space-y-6">
+      {/* Studio Mode Switcher: Novel/Script Studio vs. Illustrated Manga Mini-Volume Studio */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-stone-200 bg-white p-2 shadow-2xs">
+        <div className="grid w-full grid-cols-2 gap-1.5 sm:flex sm:w-auto">
+          <button
+            type="button"
+            onClick={() => setStudioMode('prose')}
+            className={`inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition ${
+              studioMode === 'prose'
+                ? 'bg-indigo-600 text-white shadow-2xs'
+                : 'text-slate-600 hover:bg-stone-100'
+            }`}
+          >
+            <BookOpenText className="h-4 w-4 shrink-0" />
+            <span>Books, Novels &amp; Scripts</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setStudioMode('manga')}
+            className={`inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition ${
+              studioMode === 'manga'
+                ? 'bg-indigo-600 text-white shadow-2xs'
+                : 'text-slate-600 hover:bg-stone-100'
+            }`}
+          >
+            <Image className="h-4 w-4 shrink-0" />
+            <span>Illustrated Manga Studio (.CBZ / PDF)</span>
+          </button>
+        </div>
+
+        <span className="hidden text-[11px] font-medium text-slate-400 sm:inline">
+          Unlimited Cloud Chapters · \$0 Client-Side Export
+        </span>
+      </div>
+
+      {studioMode === 'manga' ? (
+        <MangaStudioPanel story={story} episodes={episodes} />
+      ) : (
+        <>
       {/* Top Grid: Adaptation Prompt Compiler (7 cols) + Multi-Format Book Exporter (5 cols) */}
       <div className="grid gap-5 sm:gap-6 lg:grid-cols-12">
         {/* Left: Whole Book, Multi-Volume & Adaptation Studio */}
@@ -372,36 +418,34 @@ export function BookStudioTab({ story, episodes, onChange }: BookStudioTabProps)
                 {scope === 'multi-volume' && (
                   <label className="block">
                     <span className="text-[11px] font-semibold text-slate-600">
-                      Total Volumes (2–6)
+                      Total Volumes (2–12)
                     </span>
-                    <select
+                    <input
+                      type="number"
+                      min={2}
+                      max={12}
                       value={totalVolumes}
-                      onChange={(e) => setTotalVolumes(Number(e.target.value))}
-                      className="mt-1 w-full rounded-xl border border-stone-200 bg-[#FAF9F6] px-2.5 py-1.5 text-xs font-bold text-slate-800"
-                    >
-                      {[2, 3, 4, 5, 6].map((v) => (
-                        <option key={v} value={v}>
-                          {v} Volumes
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(e) =>
+                        setTotalVolumes(Math.max(2, Math.min(12, Number(e.target.value) || 2)))
+                      }
+                      className="mt-1 w-full rounded-xl border border-stone-200 bg-[#FAF9F6] px-3 py-1.5 font-mono text-xs font-bold text-slate-800"
+                    />
                   </label>
                 )}
                 <label className="block">
                   <span className="text-[11px] font-semibold text-slate-600">
-                    Chapters {scope === 'multi-volume' ? '/ Volume' : 'in Book'}
+                    Chapters {scope === 'multi-volume' ? '/ Volume' : 'in Book'} (1–60)
                   </span>
-                  <select
+                  <input
+                    type="number"
+                    min={1}
+                    max={60}
                     value={chaptersPerVolume}
-                    onChange={(e) => setChaptersPerVolume(Number(e.target.value))}
-                    className="mt-1 w-full rounded-xl border border-stone-200 bg-[#FAF9F6] px-2.5 py-1.5 text-xs font-bold text-slate-800"
-                  >
-                    {[3, 4, 5, 6, 8, 10, 12].map((c) => (
-                      <option key={c} value={c}>
-                        {c} Chapters
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(e) =>
+                      setChaptersPerVolume(Math.max(1, Math.min(60, Number(e.target.value) || 1)))
+                    }
+                    className="mt-1 w-full rounded-xl border border-stone-200 bg-[#FAF9F6] px-3 py-1.5 font-mono text-xs font-bold text-slate-800"
+                  />
                 </label>
               </>
             )}
@@ -438,6 +482,18 @@ export function BookStudioTab({ story, episodes, onChange }: BookStudioTabProps)
                 ))}
               </datalist>
             </label>
+          </div>
+
+          {/* Live Estimated Book Page Count Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-100 bg-indigo-50/50 px-3.5 py-2 text-xs text-indigo-900">
+            <span className="font-semibold">
+              Estimated Length: ~{plannedBookEstimate.totalWords.toLocaleString()} words (
+              {plannedBookEstimate.chTotal} chapter{plannedBookEstimate.chTotal > 1 ? 's' : ''})
+            </span>
+            <span className="font-mono text-[11px] font-bold text-indigo-700">
+              ≈ {plannedBookEstimate.lnPages} Light-Novel pages · ≈ {plannedBookEstimate.novelPages}{' '}
+              Paperback pages
+            </span>
           </div>
 
           {/* Alternate Paths / Multiple Endings Builder (for Whole Book & Multi-Volume) */}
@@ -910,7 +966,7 @@ export function BookStudioTab({ story, episodes, onChange }: BookStudioTabProps)
               <button
                 type="button"
                 disabled={!draftContent.trim()}
-                onClick={savePastedChapters}
+                onClick={() => void savePastedChapters()}
                 className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-40"
               >
                 Import &amp; Save to Volume {importVolumeNumber}
@@ -949,7 +1005,7 @@ export function BookStudioTab({ story, episodes, onChange }: BookStudioTabProps)
                       <input
                         type="text"
                         value={ch.title}
-                        onChange={(e) => updateChapter(ch.id, { title: e.target.value })}
+                        onChange={(e) => updateChapter(ch, { title: e.target.value })}
                         className="min-w-[140px] flex-1 rounded-lg bg-transparent px-1 font-display text-sm font-bold text-slate-900 focus:bg-white focus:outline-none"
                       />
                       <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700 ring-1 ring-indigo-100">
@@ -977,7 +1033,7 @@ export function BookStudioTab({ story, episodes, onChange }: BookStudioTabProps)
                   <textarea
                     rows={7}
                     value={ch.content}
-                    onChange={(e) => updateChapter(ch.id, { content: e.target.value })}
+                    onChange={(e) => updateChapter(ch, { content: e.target.value })}
                     className="mt-2.5 w-full rounded-xl border border-stone-200 bg-white p-3 text-xs leading-relaxed text-slate-800 focus:border-indigo-400 focus:outline-none"
                   />
                 </article>
@@ -986,6 +1042,8 @@ export function BookStudioTab({ story, episodes, onChange }: BookStudioTabProps)
           </div>
         )}
       </section>
+        </>
+      )}
     </div>
   );
 }

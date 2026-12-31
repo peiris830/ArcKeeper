@@ -2,6 +2,7 @@ import { applicationDefault, getApps, initializeApp } from 'firebase-admin/app';
 import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 import {
   createId,
+  type BookChapter,
   type EpisodeRecord,
   type SaveSnapshot,
   type SnapshotRecord,
@@ -21,6 +22,8 @@ export interface AdminStoryRepo {
   saveEpisode(storyId: string, episode: EpisodeRecord): Promise<void>;
   listSnapshots(storyId: string): Promise<SnapshotRecord[]>;
   saveSnapshot(storyId: string, snapshot: SnapshotRecord): Promise<void>;
+  listChapters(storyId: string): Promise<BookChapter[]>;
+  saveChapter(storyId: string, chapter: BookChapter): Promise<void>;
   commitSaveSnapshot(
     storyId: string,
     payload: SaveSnapshot
@@ -74,6 +77,10 @@ export class FirestoreAdminRepository implements AdminStoryRepo {
     return this.storyDoc(storyId).collection('snapshots');
   }
 
+  private chaptersCol(storyId: string) {
+    return this.storyDoc(storyId).collection('chapters');
+  }
+
   async listStories(): Promise<Story[]> {
     const snap = await this.storiesCol().orderBy('updatedAt', 'desc').get();
     return snap.docs.map((d) => {
@@ -117,6 +124,30 @@ export class FirestoreAdminRepository implements AdminStoryRepo {
 
   async saveSnapshot(storyId: string, snapshot: SnapshotRecord): Promise<void> {
     await this.snapshotsCol(storyId).doc(snapshot.id).set(stripUndefined(snapshot));
+  }
+
+  async listChapters(storyId: string): Promise<BookChapter[]> {
+    const [story, snap] = await Promise.all([
+      this.getStory(storyId),
+      this.chaptersCol(storyId).get(),
+    ]);
+    const byId = new Map<string, BookChapter>();
+    for (const ch of story?.bookChapters ?? []) byId.set(ch.id, ch);
+    for (const d of snap.docs) {
+      byId.set(d.id, { ...(d.data() as BookChapter), id: d.id });
+    }
+    return [...byId.values()].sort(
+      (a, b) => (a.volumeNumber ?? 1) - (b.volumeNumber ?? 1) || a.chapterNumber - b.chapterNumber
+    );
+  }
+
+  async saveChapter(storyId: string, chapter: BookChapter): Promise<void> {
+    await this.chaptersCol(storyId).doc(chapter.id).set(
+      stripUndefined({
+        ...chapter,
+        updatedAt: new Date().toISOString(),
+      })
+    );
   }
 
   async commitSaveSnapshot(storyId: string, payload: SaveSnapshot) {
@@ -214,6 +245,7 @@ export class InMemoryAdminRepository implements AdminStoryRepo {
   private stories = new Map<string, Story>();
   private episodes = new Map<string, EpisodeRecord[]>();
   private snapshots = new Map<string, SnapshotRecord[]>();
+  private chapters = new Map<string, BookChapter[]>();
 
   async listStories(): Promise<Story[]> {
     return [...this.stories.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
@@ -251,6 +283,24 @@ export class InMemoryAdminRepository implements AdminStoryRepo {
     const list = [...(this.snapshots.get(storyId) ?? [])];
     list.unshift(snapshot);
     this.snapshots.set(storyId, list);
+  }
+
+  async listChapters(storyId: string): Promise<BookChapter[]> {
+    const story = this.stories.get(storyId);
+    const byId = new Map<string, BookChapter>();
+    for (const ch of story?.bookChapters ?? []) byId.set(ch.id, ch);
+    for (const ch of this.chapters.get(storyId) ?? []) byId.set(ch.id, ch);
+    return [...byId.values()].sort(
+      (a, b) => (a.volumeNumber ?? 1) - (b.volumeNumber ?? 1) || a.chapterNumber - b.chapterNumber
+    );
+  }
+
+  async saveChapter(storyId: string, chapter: BookChapter): Promise<void> {
+    const list = [...(this.chapters.get(storyId) ?? [])];
+    const idx = list.findIndex((c) => c.id === chapter.id);
+    if (idx >= 0) list[idx] = chapter;
+    else list.push(chapter);
+    this.chapters.set(storyId, list);
   }
 
   async commitSaveSnapshot(storyId: string, payload: SaveSnapshot) {

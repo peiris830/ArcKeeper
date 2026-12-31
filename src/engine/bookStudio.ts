@@ -125,6 +125,7 @@ export interface CompileBookPromptOptions {
   customDivergence?: string;
   targetWordCount?: number;
   includeExistingChaptersContext?: boolean;
+  existingChaptersOverride?: BookChapter[];
 }
 
 export interface SeriesPromptPart {
@@ -154,6 +155,7 @@ export interface CompileSeriesQueueOptions {
   customDivergence?: string;
   chapterGoal?: string;
   continuityBridge?: string; // User pastes previous Volume/Part handoff summary here
+  existingChaptersOverride?: BookChapter[];
 }
 
 function buildStoryBibleBlock(story: Story, episodes: EpisodeRecord[]): string {
@@ -219,7 +221,7 @@ export function compileBookAdaptationPrompt(
   const formatMeta = BOOK_FORMATS.find((f) => f.id === options.format) ?? BOOK_FORMATS[0];
   const plotMeta =
     PLOT_DIRECTIONS.find((p) => p.id === options.plotDirection) ?? PLOT_DIRECTIONS[0];
-  const existingChapters = [...(story.bookChapters ?? [])].sort(
+  const existingChapters = [...(options.existingChaptersOverride ?? story.bookChapters ?? [])].sort(
     (a, b) => (a.volumeNumber ?? 1) - (b.volumeNumber ?? 1) || a.chapterNumber - b.chapterNumber
   );
 
@@ -311,6 +313,7 @@ export function compileBookPromptQueue(
       chapterGoal: options.chapterGoal,
       targetWordCount: options.wordsPerChapter,
       includeExistingChaptersContext: true,
+      existingChaptersOverride: options.existingChaptersOverride,
     });
     return [
       {
@@ -329,8 +332,8 @@ export function compileBookPromptQueue(
   const plotMeta =
     PLOT_DIRECTIONS.find((p) => p.id === options.plotDirection) ?? PLOT_DIRECTIONS[0];
 
-  const totalVolumes = options.scope === 'whole-book' ? 1 : Math.max(2, Math.min(6, options.totalVolumes));
-  const chaptersPerVolume = Math.max(2, Math.min(12, options.chaptersPerVolume));
+  const totalVolumes = options.scope === 'whole-book' ? 1 : Math.max(2, Math.min(12, options.totalVolumes));
+  const chaptersPerVolume = Math.max(1, Math.min(60, options.chaptersPerVolume));
   const wordsPerChapter = Math.max(600, options.wordsPerChapter);
   // Safe single-reply output budget so Gemini / Claude never truncate mid-chapter
   const safeMaxWordsPerReply = options.maxWordsPerPrompt ?? 3800;
@@ -588,6 +591,7 @@ export interface ExportBookOptions {
   authorName?: string;
   includeCastAppendix: boolean;
   includeCodexAppendix: boolean;
+  chaptersOverride?: BookChapter[];
 }
 
 function buildBookChaptersForExport(
@@ -596,7 +600,7 @@ function buildBookChaptersForExport(
   options: ExportBookOptions
 ): EpubChapterInput[] {
   const result: EpubChapterInput[] = [];
-  const allBookChapters = [...(story.bookChapters ?? [])].sort(
+  const allBookChapters = [...(options.chaptersOverride ?? story.bookChapters ?? [])].sort(
     (a, b) => (a.volumeNumber ?? 1) - (b.volumeNumber ?? 1) || a.chapterNumber - b.chapterNumber
   );
   const bookChapters =

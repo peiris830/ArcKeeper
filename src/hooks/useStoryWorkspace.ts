@@ -1,14 +1,15 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { applySaveSnapshot } from '../engine/saveImporter';
 import type { SaveSnapshot, SnapshotRecord } from '../types/snapshot';
-import { createId, type EpisodeRecord, type Story } from '../types/story';
+import { createId, type BookChapter, type EpisodeRecord, type Story } from '../types/story';
 
 export function useStoryWorkspace(storyId: string) {
   const { repository } = useAuth();
   const [story, setStory] = useState<Story | null>(null);
   const [episodes, setEpisodes] = useState<EpisodeRecord[]>([]);
   const [snapshots, setSnapshots] = useState<SnapshotRecord[]>([]);
+  const [subChapters, setSubChapters] = useState<BookChapter[]>([]);
   const [loading, setLoading] = useState(true);
   const [savingState, setSavingState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [error, setError] = useState<string | null>(null);
@@ -41,11 +42,20 @@ export function useStoryWorkspace(storyId: string) {
     const unsubSnapshots = repository.subscribeSnapshots(storyId, setSnapshots, (err) =>
       setError(err.message)
     );
+    const unsubChapters = repository.subscribeChapters(
+      storyId,
+      setSubChapters,
+      (err) => {
+        // Gracefully ignore if Firestore rules haven't published chapters subcollection yet
+        console.warn('Chapters subcollection listener warning:', err.message);
+      }
+    );
 
     return () => {
       unsubStory();
       unsubEpisodes();
       unsubSnapshots();
+      unsubChapters();
       if (saveTimerRef.current) {
         window.clearTimeout(saveTimerRef.current);
       }
@@ -211,16 +221,80 @@ export function useStoryWorkspace(storyId: string) {
     [repository, storyId]
   );
 
+  // Merge unlimited subcollection chapters + any legacy inline story.bookChapters seamlessly
+  const chapters = useMemo(() => {
+    const byId = new Map<string, BookChapter>();
+    for (const ch of story?.bookChapters ?? []) byId.set(ch.id, ch);
+    for (const ch of subChapters) byId.set(ch.id, ch);
+    return [...byId.values()].sort(
+      (a, b) => (a.volumeNumber ?? 1) - (b.volumeNumber ?? 1) || a.chapterNumber - b.chapterNumber
+    );
+  }, [story?.bookChapters, subChapters]);
+
+  const saveChapter = useCallback(
+    async (chapter: BookChapter) => {
+      setSavingState('saving');
+      try {
+        await repository.saveChapter(storyId, chapter);
+        // Clean up duplicate if it existed in legacy inline array
+        if (story?.bookChapters?.some((c) => c.id === chapter.id)) {
+          updateStory(
+            (prev) => ({
+              ...prev,
+              bookChapters: (prev.bookChapters ?? []).filter((c) => c.id !== chapter.id),
+            }),
+            true
+          );
+        }
+        setSavingState('saved');
+      } catch (err) {
+        // Fallback: if Firestore rules haven't added /chapters yet, store inline so user never loses work!
+        console.warn('Falling back to inline bookChapters save:', err);
+        updateStory((prev) => {
+          const list = [...(prev.bookChapters ?? [])];
+          const idx = list.findIndex((c) => c.id === chapter.id);
+          if (idx >= 0) list[idx] = chapter;
+          else list.push(chapter);
+          return { ...prev, bookChapters: list };
+        }, true);
+      }
+    },
+    [repository, story?.bookChapters, storyId, updateStory]
+  );
+
+  const deleteChapter = useCallback(
+    async (chapterId: string) => {
+      try {
+        await repository.deleteChapter(storyId, chapterId);
+      } catch {
+        // ignore if only inline
+      }
+      if (story?.bookChapters?.some((c) => c.id === chapterId)) {
+        updateStory(
+          (prev) => ({
+            ...prev,
+            bookChapters: (prev.bookChapters ?? []).filter((c) => c.id !== chapterId),
+          }),
+          true
+        );
+      }
+    },
+    [repository, story?.bookChapters, storyId, updateStory]
+  );
+
   return {
     story,
     episodes,
     snapshots,
+    chapters,
     loading,
     savingState,
     error,
     updateStory,
     saveEpisode,
     deleteEpisode,
+    saveChapter,
+    deleteChapter,
     createManualCheckpoint,
     commitSaveSnapshot,
     rollbackToSnapshot,

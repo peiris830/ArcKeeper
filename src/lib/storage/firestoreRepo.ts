@@ -12,7 +12,7 @@ import {
   type Firestore,
 } from 'firebase/firestore';
 import type { SnapshotRecord, StoryBackupBundle } from '../../types/snapshot';
-import { createId, type EpisodeRecord, type Story } from '../../types/story';
+import { createId, type BookChapter, type EpisodeRecord, type Story } from '../../types/story';
 import type { DuplicateOptions, StoryRepository, Unsubscribe } from './repository';
 
 /**
@@ -54,6 +54,14 @@ export class FirestoreStoryRepository implements StoryRepository {
 
   private snapshotDoc(storyId: string, snapshotId: string) {
     return doc(this.db, 'users', this.uid, 'stories', storyId, 'snapshots', snapshotId);
+  }
+
+  private chaptersCol(storyId: string) {
+    return collection(this.db, 'users', this.uid, 'stories', storyId, 'chapters');
+  }
+
+  private chapterDoc(storyId: string, chapterId: string) {
+    return doc(this.db, 'users', this.uid, 'stories', storyId, 'chapters', chapterId);
   }
 
   async listStories(): Promise<Story[]> {
@@ -134,14 +142,16 @@ export class FirestoreStoryRepository implements StoryRepository {
   }
 
   async deleteStory(storyId: string): Promise<void> {
-    const [eps, snaps] = await Promise.all([
+    const [eps, snaps, chaps] = await Promise.all([
       getDocs(this.episodesCol(storyId)),
       getDocs(this.snapshotsCol(storyId)),
+      getDocs(this.chaptersCol(storyId)),
     ]);
 
     const batch = writeBatch(this.db);
     eps.docs.forEach((d) => batch.delete(d.ref));
     snaps.docs.forEach((d) => batch.delete(d.ref));
+    chaps.docs.forEach((d) => batch.delete(d.ref));
     batch.delete(this.storyDoc(storyId));
     await batch.commit();
   }
@@ -248,29 +258,85 @@ export class FirestoreStoryRepository implements StoryRepository {
     await deleteDoc(this.snapshotDoc(storyId, snapshotId));
   }
 
+  async listChapters(storyId: string): Promise<BookChapter[]> {
+    const snap = await getDocs(this.chaptersCol(storyId));
+    return snap.docs
+      .map((d) => ({ ...(d.data() as BookChapter), id: d.id }))
+      .sort(
+        (a, b) => (a.volumeNumber ?? 1) - (b.volumeNumber ?? 1) || a.chapterNumber - b.chapterNumber
+      );
+  }
+
+  subscribeChapters(
+    storyId: string,
+    onChange: (chapters: BookChapter[]) => void,
+    onError?: (err: Error) => void
+  ): Unsubscribe {
+    return onSnapshot(
+      this.chaptersCol(storyId),
+      (snap) => {
+        const sorted = snap.docs
+          .map((d) => ({ ...(d.data() as BookChapter), id: d.id }))
+          .sort(
+            (a, b) =>
+              (a.volumeNumber ?? 1) - (b.volumeNumber ?? 1) || a.chapterNumber - b.chapterNumber
+          );
+        onChange(sorted);
+      },
+      (err) => onError?.(err)
+    );
+  }
+
+  async saveChapter(storyId: string, chapter: BookChapter): Promise<void> {
+    const payload = sanitizeForFirestore({
+      ...chapter,
+      updatedAt: new Date().toISOString(),
+    });
+    await setDoc(this.chapterDoc(storyId, chapter.id), payload);
+  }
+
+  async deleteChapter(storyId: string, chapterId: string): Promise<void> {
+    await deleteDoc(this.chapterDoc(storyId, chapterId));
+  }
+
   async exportStoryBundle(storyId: string): Promise<StoryBackupBundle> {
-    const [story, episodes, snapshots] = await Promise.all([
+    const [story, episodes, snapshots, chapters] = await Promise.all([
       this.getStory(storyId),
       this.listEpisodes(storyId),
       this.listSnapshots(storyId),
+      this.listChapters(storyId),
     ]);
     if (!story) throw new Error('Story not found for export.');
+    // Merge any legacy chapters stored directly on story doc
+    const byId = new Map<string, BookChapter>();
+    for (const ch of story.bookChapters ?? []) byId.set(ch.id, ch);
+    for (const ch of chapters) byId.set(ch.id, ch);
+    const mergedChapters = [...byId.values()].sort(
+      (a, b) => (a.volumeNumber ?? 1) - (b.volumeNumber ?? 1) || a.chapterNumber - b.chapterNumber
+    );
     return {
       schemaVersion: 1,
       exportedAt: new Date().toISOString(),
       story,
       episodes,
       snapshots,
+      chapters: mergedChapters,
     };
   }
 
   async importStoryBundle(bundle: StoryBackupBundle): Promise<Story> {
     const now = new Date().toISOString();
     const newId = createId('story');
+    const byId = new Map<string, BookChapter>();
+    for (const ch of bundle.story.bookChapters ?? []) byId.set(ch.id, ch);
+    for (const ch of bundle.chapters ?? []) byId.set(ch.id, ch);
+    const allChapters = [...byId.values()];
+
     const importedStory: Story = sanitizeForFirestore({
       ...structuredClone(bundle.story),
       id: newId,
       worldMemories: bundle.story.worldMemories ?? [],
+      bookChapters: [],
       updatedAt: now,
     });
 
@@ -286,6 +352,10 @@ export class FirestoreStoryRepository implements StoryRepository {
         this.snapshotDoc(newId, snapId),
         sanitizeForFirestore({ ...snap, id: snapId })
       );
+    }
+    for (const ch of allChapters) {
+      const chId = createId('ch');
+      batch.set(this.chapterDoc(newId, chId), sanitizeForFirestore({ ...ch, id: chId }));
     }
     await batch.commit();
     return importedStory;
