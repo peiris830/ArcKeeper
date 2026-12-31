@@ -2,6 +2,7 @@ import {
   Check,
   Copy,
   FileText,
+  PlugZap,
   Rocket,
   RotateCw,
   SlidersHorizontal,
@@ -9,6 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { buildMcpLiveSessionPrompt } from '../../engine/mcpPromptGenerator';
 import {
   compileStoryPrompt,
   estimateTokens,
@@ -31,8 +33,11 @@ export function PromptCompilerModal({
   initialMode,
   onClose,
 }: PromptCompilerModalProps) {
-  const [mode, setMode] = useState<PromptMode>(
+  const [mode, setMode] = useState<PromptMode | 'mcp'>(
     initialMode ?? (episodes.length > 0 && story.currentEpisode > 1 ? 'resume' : 'launch')
+  );
+  const [mcpActionMode, setMcpActionMode] = useState<'launch' | 'resume'>(
+    episodes.length > 0 && story.currentEpisode > 1 ? 'resume' : 'launch'
   );
   const [targetAi, setTargetAi] = useState<TargetAiChat>('universal');
   const [codexMode, setCodexMode] = useState<CodexFilterMode>('all');
@@ -40,17 +45,22 @@ export function PromptCompilerModal({
   const [maxEpisodes, setMaxEpisodes] = useState(8);
   const [copied, setCopied] = useState(false);
 
-  const compiled = useMemo(
-    () =>
-      compileStoryPrompt(story, episodes, {
-        mode,
-        targetAi,
+  const compiled = useMemo(() => {
+    if (mode === 'mcp') {
+      return buildMcpLiveSessionPrompt(story, {
+        mode: mcpActionMode,
         codexMode,
         includeSecrets,
-        maxEpisodes,
-      }),
-    [story, episodes, mode, targetAi, codexMode, includeSecrets, maxEpisodes]
-  );
+      });
+    }
+    return compileStoryPrompt(story, episodes, {
+      mode,
+      targetAi,
+      codexMode,
+      includeSecrets,
+      maxEpisodes,
+    });
+  }, [story, episodes, mode, mcpActionMode, targetAi, codexMode, includeSecrets, maxEpisodes]);
 
   const stats = useMemo(() => estimateTokens(compiled), [compiled]);
 
@@ -90,7 +100,7 @@ export function PromptCompilerModal({
         {/* Controls */}
         <div className="space-y-3 border-b border-stone-100 bg-[#FAF9F6] px-4 py-3 sm:px-6 sm:py-4">
           {/* Mode Switch */}
-          <div className="grid gap-2.5 sm:grid-cols-2">
+          <div className="grid gap-2.5 sm:grid-cols-3">
             <button
               type="button"
               onClick={() => setMode('launch')}
@@ -106,10 +116,9 @@ export function PromptCompilerModal({
                 }`}
               />
               <div>
-                <div className="text-xs font-bold text-slate-900">New Story Launch Prompt</div>
+                <div className="text-xs font-bold text-slate-900">New Story Launch</div>
                 <div className="mt-0.5 text-[11px] text-slate-500">
-                  Blueprint, Starting Sheet, Opening Scene, Rules, Slash Commands &amp; `/save`
-                  contract.
+                  Full blueprint, stats, opening scene &amp; `/save` for manual chats.
                 </div>
               </div>
             </button>
@@ -129,10 +138,31 @@ export function PromptCompilerModal({
                 }`}
               />
               <div>
-                <div className="text-xs font-bold text-slate-900">Resume-in-New-Chat Prompt</div>
+                <div className="text-xs font-bold text-slate-900">Resume in New Chat</div>
                 <div className="mt-0.5 text-[11px] text-slate-500">
-                  Latest Sheet, Codex/Relations, World Memories, Episode Recaps, Cliffhanger &amp;
-                  `/save`.
+                  Full sheet, codex, recaps &amp; cliffhanger for manual chats.
+                </div>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setMode('mcp')}
+              className={`flex items-start gap-3 rounded-2xl border p-3.5 text-left transition ${
+                mode === 'mcp'
+                  ? 'border-emerald-400 bg-emerald-50/70 shadow-xs ring-2 ring-emerald-100'
+                  : 'border-stone-200 bg-white/60 hover:bg-white'
+              }`}
+            >
+              <PlugZap
+                className={`mt-0.5 h-4 w-4 shrink-0 ${
+                  mode === 'mcp' ? 'text-emerald-600' : 'text-slate-400'
+                }`}
+              />
+              <div>
+                <div className="text-xs font-bold text-slate-900">MCP Live Command</div>
+                <div className="mt-0.5 text-[11px] text-slate-500">
+                  Compact ~120-token command for Claude/Gemini with ArcKeeper MCP!
                 </div>
               </div>
             </button>
@@ -141,19 +171,34 @@ export function PromptCompilerModal({
           {/* Fine-tuning bar */}
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1 text-xs">
             <div className="flex flex-wrap items-center gap-3">
-              <div className="flex items-center gap-1.5">
-                <SlidersHorizontal className="h-3.5 w-3.5 text-slate-400" />
-                <span className="font-semibold text-slate-600">Target:</span>
-                <select
-                  value={targetAi}
-                  onChange={(e) => setTargetAi(e.target.value as TargetAiChat)}
-                  className="rounded-lg border border-stone-200 bg-white px-2 py-1 text-xs font-medium text-slate-700"
-                >
-                  <option value="universal">Universal (Gemini &amp; Claude)</option>
-                  <option value="gemini">Gemini AI Pro</option>
-                  <option value="claude">Claude Pro</option>
-                </select>
-              </div>
+              {mode === 'mcp' ? (
+                <div className="flex items-center gap-1.5">
+                  <PlugZap className="h-3.5 w-3.5 text-emerald-600" />
+                  <span className="font-semibold text-slate-600">MCP Session:</span>
+                  <select
+                    value={mcpActionMode}
+                    onChange={(e) => setMcpActionMode(e.target.value as 'launch' | 'resume')}
+                    className="rounded-lg border border-stone-200 bg-white px-2 py-1 text-xs font-medium text-slate-700"
+                  >
+                    <option value="resume">Resume Current Episode ({story.currentEpisode})</option>
+                    <option value="launch">Launch Fresh Episode 1</option>
+                  </select>
+                </div>
+              ) : (
+                <div className="flex items-center gap-1.5">
+                  <SlidersHorizontal className="h-3.5 w-3.5 text-slate-400" />
+                  <span className="font-semibold text-slate-600">Target:</span>
+                  <select
+                    value={targetAi}
+                    onChange={(e) => setTargetAi(e.target.value as TargetAiChat)}
+                    className="rounded-lg border border-stone-200 bg-white px-2 py-1 text-xs font-medium text-slate-700"
+                  >
+                    <option value="universal">Universal (Gemini &amp; Claude)</option>
+                    <option value="gemini">Gemini AI Pro</option>
+                    <option value="claude">Claude Pro</option>
+                  </select>
+                </div>
+              )}
 
               <div className="flex items-center gap-1.5">
                 <span className="font-semibold text-slate-600">Codex:</span>

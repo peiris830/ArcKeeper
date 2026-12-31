@@ -6,6 +6,7 @@ import {
   Circle,
   Copy,
   Layers,
+  PlugZap,
   Sparkles,
   Wand2,
   X,
@@ -18,6 +19,7 @@ import {
   WORLDBUILDING_PILLARS,
   type WorldbuildingPromptMode,
 } from '../../data/worldbuildingTemplate';
+import { buildMcpWorldbuildingCommandPrompt } from '../../engine/mcpPromptGenerator';
 import type { CodexEntry, Story } from '../../types/story';
 
 interface WorldbuildingTemplateModalProps {
@@ -35,21 +37,25 @@ export function WorldbuildingTemplateModal({
   const [selectedIds, setSelectedIds] = useState<string[]>(() =>
     WORLDBUILDING_PILLARS.map((p) => p.id)
   );
-  const [mode, setMode] = useState<WorldbuildingPromptMode>('expand-save-json');
+  const [mode, setMode] = useState<WorldbuildingPromptMode | 'mcp-live'>('expand-save-json');
   const [customNotes, setCustomNotes] = useState('');
   const [showPreview, setShowPreview] = useState(false);
   const [copied, setCopied] = useState(false);
   const [scaffoldMsg, setScaffoldMsg] = useState<string | null>(null);
 
-  const compiledPrompt = useMemo(
-    () =>
-      compileWorldbuildingPrompt(story, {
-        mode,
+  const compiledPrompt = useMemo(() => {
+    if (mode === 'mcp-live') {
+      return buildMcpWorldbuildingCommandPrompt(story, {
         selectedPillarIds: selectedIds,
         customNotes,
-      }),
-    [story, mode, selectedIds, customNotes]
-  );
+      });
+    }
+    return compileWorldbuildingPrompt(story, {
+      mode,
+      selectedPillarIds: selectedIds,
+      customNotes,
+    });
+  }, [story, mode, selectedIds, customNotes]);
 
   const missingCount = WORLDBUILDING_PILLARS.length - coverage.coveredIds.size;
 
@@ -152,7 +158,7 @@ export function WorldbuildingTemplateModal({
             <div className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-500">
               1. Choose How to Use This Blueprint
             </div>
-            <div className="grid gap-2.5 sm:grid-cols-2">
+            <div className="grid gap-2.5 sm:grid-cols-3">
               <button
                 type="button"
                 onClick={() => setMode('expand-save-json')}
@@ -163,11 +169,30 @@ export function WorldbuildingTemplateModal({
                 }`}
               >
                 <div className="text-xs font-bold text-slate-900">
-                  Expand &quot;{story.blueprint.title}&quot; (1-Click `/save` JSON)
+                  Expand via `/save` JSON
                 </div>
                 <p className="mt-1 text-[11px] leading-relaxed text-slate-600">
-                  Copy into Gemini or Claude to generate all missing Economy, Locations, Politics,
-                  and Lore as a ready-to-import <code>/save</code> JSON block.
+                  For manual chats: generates missing pillars as a ready-to-import <code>/save</code>{' '}
+                  JSON block.
+                </p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setMode('mcp-live')}
+                className={`rounded-2xl border p-3.5 text-left transition ${
+                  mode === 'mcp-live'
+                    ? 'border-emerald-500 bg-emerald-50/70 ring-2 ring-emerald-100'
+                    : 'border-stone-200 bg-[#FAF9F6] hover:bg-white'
+                }`}
+              >
+                <div className="inline-flex items-center gap-1 text-xs font-bold text-emerald-900">
+                  <PlugZap className="h-3.5 w-3.5 text-emerald-600" />
+                  MCP Live Expand
+                </div>
+                <p className="mt-1 text-[11px] leading-relaxed text-slate-600">
+                  Compact command for Claude/Gemini MCP to call{' '}
+                  <code>get_worldbuilding_template</code> &amp; save directly to Firestore!
                 </p>
               </button>
 
@@ -181,11 +206,11 @@ export function WorldbuildingTemplateModal({
                 }`}
               >
                 <div className="text-xs font-bold text-slate-900">
-                  Reusable Master Spec (For Brand-New Worlds / MCP)
+                  New-World Master Spec
                 </div>
                 <p className="mt-1 text-[11px] leading-relaxed text-slate-600">
-                  Copy the reusable &quot;Required Worldbuilding &amp; Codex Depth&quot; spec to
-                  paste into any fresh Gemini/Claude chat or MCP story request.
+                  Reusable spec to paste into any fresh chat to blueprint a vivid new world from
+                  scratch.
                 </p>
               </button>
             </div>

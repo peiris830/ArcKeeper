@@ -17,6 +17,7 @@ import {
   ImagePlus,
   Layers,
   Palette,
+  PlugZap,
   Plus,
   Printer,
   ShieldCheck,
@@ -40,6 +41,7 @@ import {
   type ExportBookOptions,
 } from '../../engine/bookStudio';
 import { exportPlayableCyoaHtml } from '../../engine/cyoaExporter';
+import { buildMcpBookCommandPrompt } from '../../engine/mcpPromptGenerator';
 import { estimateTokens } from '../../engine/promptCompiler';
 import {
   analyzeChapterProse,
@@ -133,6 +135,8 @@ export function BookStudioTab({
   const [copiedPartIdx, setCopiedPartIdx] = useState<number | null>(null);
   const [completedParts, setCompletedParts] = useState<Record<number, boolean>>({});
   const [previewPartIdx, setPreviewPartIdx] = useState<number | null>(null);
+  const [copiedMcpBook, setCopiedMcpBook] = useState(false);
+  const [showMcpBookPreview, setShowMcpBookPreview] = useState(false);
 
   // Export state
   const [exportSource, setExportSource] = useState<ExportBookOptions['source']>(
@@ -204,6 +208,39 @@ export function BookStudioTab({
   const firstPartTokens = useMemo(
     () => estimateTokens(promptQueue[0]?.prompt ?? ''),
     [promptQueue]
+  );
+
+  const mcpBookPrompt = useMemo(
+    () =>
+      buildMcpBookCommandPrompt(story, {
+        scope,
+        format,
+        plotDirection,
+        chapterNumber: chapterNum,
+        totalVolumes,
+        chaptersPerVolume,
+        wordsPerChapter,
+        includeBranchingPaths,
+        branchingPaths,
+        spotlightCharacter,
+        customDivergence,
+        chapterGoal,
+      }),
+    [
+      story,
+      scope,
+      format,
+      plotDirection,
+      chapterNum,
+      totalVolumes,
+      chaptersPerVolume,
+      wordsPerChapter,
+      includeBranchingPaths,
+      branchingPaths,
+      spotlightCharacter,
+      customDivergence,
+      chapterGoal,
+    ]
   );
 
   const totalBookWords = useMemo(
@@ -665,6 +702,48 @@ export function BookStudioTab({
               />
             </label>
           )}
+
+          {/* 1-Click Compact MCP Action Prompt (For Claude / Gemini connected to ArcKeeper MCP) */}
+          <div className="rounded-2xl border border-emerald-200/90 bg-emerald-50/45 p-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-900">
+                  <PlugZap className="h-3.5 w-3.5 text-emerald-600" />
+                  Connected to ArcKeeper MCP? Use Compact Action Prompt
+                </div>
+                <p className="mt-0.5 text-[11px] text-emerald-800/80">
+                  Tells Claude/Gemini to call <code className="font-mono">prepare_book_adaptation</code>{' '}
+                  &amp; auto-save every chapter via <code className="font-mono">save_book_chapter</code>!
+                </p>
+              </div>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setShowMcpBookPreview((v) => !v)}
+                  className="rounded-xl border border-emerald-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-50"
+                >
+                  {showMcpBookPreview ? 'Hide' : 'Preview'}
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await navigator.clipboard.writeText(mcpBookPrompt);
+                    setCopiedMcpBook(true);
+                    window.setTimeout(() => setCopiedMcpBook(false), 2200);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white shadow-2xs hover:bg-emerald-700"
+                >
+                  {copiedMcpBook ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                  {copiedMcpBook ? 'Copied MCP Command!' : 'Copy MCP Book Command'}
+                </button>
+              </div>
+            </div>
+            {showMcpBookPreview && (
+              <pre className="mt-2.5 max-h-56 overflow-auto whitespace-pre-wrap rounded-xl border border-emerald-200 bg-white p-3 font-mono text-[11px] leading-relaxed text-slate-800">
+                {mcpBookPrompt}
+              </pre>
+            )}
+          </div>
 
           {/* Prompt Output / Multi-Volume Prompt Queue */}
           <div className="space-y-2.5 border-t border-stone-100 pt-4">

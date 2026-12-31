@@ -10,6 +10,7 @@ import {
   FileCode2,
   ImagePlus,
   Palette,
+  PlugZap,
   Printer,
   Sparkles,
   Star,
@@ -26,6 +27,7 @@ import {
   type MangaReadingDirection,
   type MangaUploadedPage,
 } from '../../engine/mangaStudio';
+import { buildMcpMangaCommandPrompt } from '../../engine/mcpPromptGenerator';
 import { dataUrlToBinary, type MediaAsset } from '../../storage/mediaVault';
 import { createId, type EpisodeRecord, type PlotDirection, type Story } from '../../types/story';
 import { CoverDesignerModal } from '../modals/CoverDesignerModal';
@@ -54,6 +56,8 @@ export function MangaStudioPanel({
   const [copiedTurn, setCopiedTurn] = useState<number | null>(null);
   const [doneTurns, setDoneTurns] = useState<Record<number, boolean>>({});
   const [previewTurn, setPreviewTurn] = useState<number | null>(null);
+  const [copiedMcpManga, setCopiedMcpManga] = useState(false);
+  const [showMcpMangaPreview, setShowMcpMangaPreview] = useState(false);
 
   // Local browser-only page images ($0 cloud storage cost!)
   const [pages, setPages] = useState<MangaUploadedPage[]>([]);
@@ -77,6 +81,33 @@ export function MangaStudioPanel({
     [
       story,
       episodes,
+      volumeNumber,
+      totalPages,
+      batchSize,
+      artFinish,
+      readingDirection,
+      plotDirection,
+      spotlightCharacter,
+      customDivergence,
+      volumeFocus,
+    ]
+  );
+
+  const mcpMangaPrompt = useMemo(
+    () =>
+      buildMcpMangaCommandPrompt(story, {
+        volumeNumber,
+        totalPages,
+        batchSize,
+        artFinish,
+        readingDirection,
+        plotDirection,
+        spotlightCharacter,
+        customDivergence,
+        volumeFocus,
+      }),
+    [
+      story,
       volumeNumber,
       totalPages,
       batchSize,
@@ -298,6 +329,48 @@ export function MangaStudioPanel({
               className="mt-1 w-full rounded-xl border border-stone-200 bg-[#FAF9F6] px-2.5 py-1.5 text-xs text-slate-800"
             />
           </label>
+        </div>
+
+        {/* 1-Click Compact MCP Manga Command */}
+        <div className="rounded-2xl border border-emerald-200/90 bg-emerald-50/45 p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0">
+              <div className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-900">
+                <PlugZap className="h-3.5 w-3.5 text-emerald-600" />
+                Using ArcKeeper MCP? Copy 1-Click Manga Command
+              </div>
+              <p className="mt-0.5 text-[11px] text-emerald-800/80">
+                Invokes <code className="font-mono">prepare_manga_volume</code> with your exact
+                settings for Vol. {volumeNumber} ({totalPages} pages).
+              </p>
+            </div>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setShowMcpMangaPreview((v) => !v)}
+                className="rounded-xl border border-emerald-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-50"
+              >
+                {showMcpMangaPreview ? 'Hide' : 'Preview'}
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  await navigator.clipboard.writeText(mcpMangaPrompt);
+                  setCopiedMcpManga(true);
+                  window.setTimeout(() => setCopiedMcpManga(false), 2200);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+              >
+                {copiedMcpManga ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                {copiedMcpManga ? 'Copied!' : 'Copy MCP Command'}
+              </button>
+            </div>
+          </div>
+          {showMcpMangaPreview && (
+            <pre className="mt-2.5 max-h-52 overflow-auto whitespace-pre-wrap rounded-xl border border-emerald-200 bg-white p-3 font-mono text-[11px] leading-relaxed text-slate-800">
+              {mcpMangaPrompt}
+            </pre>
+          )}
         </div>
 
         {/* Turn-by-Turn Batch Queue */}

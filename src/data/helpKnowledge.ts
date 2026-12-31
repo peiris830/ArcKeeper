@@ -203,10 +203,10 @@ export const HELP_TOPICS: HelpTopic[] = [
     answer:
       'ArcKeeper needs zero LLM API keys—it compiles a clean, structured RPG prompt you paste straight into your existing Gemini AI Pro or Claude Pro chat.',
     steps: [
-      'Click "Load Starter Template" (or "New Story") and open it.',
+      'Click "Story Wizard" or "Starter Template" and open your story.',
       'Click "Copy for AI Chat" in the Story Workspace header.',
-      'Choose "New Story Launch Prompt", pick Universal / Gemini / Claude, and click "Copy Prompt to Clipboard".',
-      'Paste as your first message in a new Gemini or Claude chat and play!',
+      'Pick "New Story Launch" (manual chat) OR "MCP Live Command" (compact ~120-token prompt if Claude/Gemini is connected to your ArcKeeper MCP server!).',
+      'Paste as your first message in Gemini or Claude and play! Book Studio, Manga Studio, and Worldbuilding Blueprint also include 1-click "Copy MCP Command" buttons.',
     ],
     followUpIds: ['save-sync', 'resume-switch'],
   },
