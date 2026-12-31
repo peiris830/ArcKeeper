@@ -2,7 +2,9 @@ import {
   BookPlus,
   Compass,
   FileUp,
+  GitBranch,
   Info,
+  LayoutGrid,
   Search,
   Sparkles,
   Wand2,
@@ -11,6 +13,7 @@ import { useRef, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { STARTER_TEMPLATES } from '../../data/starterTemplate';
 import { useStories } from '../../hooks/useStories';
+import { LibraryMultiverseTree } from '../workspace/MultiverseTreePanel';
 import { StoryCard } from './StoryCard';
 
 interface LibraryDashboardProps {
@@ -35,6 +38,7 @@ export function LibraryDashboard({ onOpenStory, onOpenWizard }: LibraryDashboard
   } = useStories();
 
   const [search, setSearch] = useState('');
+  const [viewMode, setViewMode] = useState<'grid' | 'tree'>('grid');
   const [showTemplates, setShowTemplates] = useState(false);
   const [statusToast, setStatusToast] = useState<string | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
@@ -232,13 +236,42 @@ export function LibraryDashboard({ onOpenStory, onOpenWizard }: LibraryDashboard
         </div>
       )}
 
-      {/* Search & Count Bar */}
+      {/* Search, View Switcher & Count Bar */}
       <div className="mb-5 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-        <div className="flex items-center gap-2">
-          <h2 className="font-display text-lg font-bold text-slate-900">Saved Stories</h2>
-          <span className="rounded-full bg-stone-200/70 px-2.5 py-0.5 text-xs font-semibold text-slate-600">
-            {stories.length}
-          </span>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex items-center gap-2">
+            <h2 className="font-display text-lg font-bold text-slate-900">Saved Stories</h2>
+            <span className="rounded-full bg-stone-200/70 px-2.5 py-0.5 text-xs font-semibold text-slate-600">
+              {stories.length}
+            </span>
+          </div>
+
+          <div className="inline-flex rounded-xl border border-stone-200 bg-white p-0.5 shadow-2xs">
+            <button
+              type="button"
+              onClick={() => setViewMode('grid')}
+              className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+                viewMode === 'grid'
+                  ? 'bg-indigo-600 text-white'
+                  : 'text-slate-600 hover:bg-stone-100'
+              }`}
+            >
+              <LayoutGrid className="h-3.5 w-3.5" />
+              Cards
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('tree')}
+              className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+                viewMode === 'tree'
+                  ? 'bg-indigo-600 text-white'
+                  : 'text-slate-600 hover:bg-stone-100'
+              }`}
+            >
+              <GitBranch className="h-3.5 w-3.5" />
+              Multiverse Tree
+            </button>
+          </div>
         </div>
 
         <div className="relative w-full sm:w-72">
@@ -305,6 +338,15 @@ export function LibraryDashboard({ onOpenStory, onOpenWizard }: LibraryDashboard
             </div>
           )}
         </div>
+      ) : viewMode === 'tree' ? (
+        <LibraryMultiverseTree
+          stories={filteredStories}
+          onOpenStory={onOpenStory}
+          onBranchStory={async (id) => {
+            const branch = await duplicateStory(id);
+            notify(`Created parallel branch "${branch.blueprint.title}".`);
+          }}
+        />
       ) : (
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {filteredStories.map((story) => (

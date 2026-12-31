@@ -275,7 +275,7 @@ export const HELP_TOPICS: HelpTopic[] = [
     answer:
       'The "Codex & Relations" tab keeps your world alive so Gemini and Claude never forget relationships, secrets, or past choices.',
     steps: [
-      'Characters: Visual -100 Hostile to +100 Devoted meters, anime archetype, speech style, GM-only hidden secret, and Personal Character Memories.',
+      'Characters & Affinity Graph: Manage -100 Hostile to +100 Devoted meters, hidden GM secrets, and Personal Memories—or open the interactive "Affinity Graph" view to inspect Affinity Rings, Faction Clusters, and drag sliders live!',
       'Keyword Codex: Tag lore/clues/techniques with trigger keywords and Pin essential entries for smart prompt filtering.',
       'World Memories: Pin big player decisions & consequences — they compile under NEVER FORGET in every prompt.',
     ],
@@ -350,7 +350,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       'Every /save import and manual "Save Now" creates a full state snapshot in "Episodes & Checkpoints" so you can experiment fearlessly.',
     steps: [
       'Rollback: Click "Rollback" on any snapshot to restore that exact point (ArcKeeper auto-saves a safety backup of your current state first!).',
-      'Branch Timeline: Click "Branch Timeline" on a snapshot (or "Branch" on a Library card) to fork a completely separate What-If story.',
+      'Multiverse Branch Tree: Click "Branch Timeline" on any checkpoint to fork a What-If story, then inspect your visual Episode rail & connected branches in "Episodes & Checkpoints" or switch the Library to "Multiverse Tree" view.',
       'JSON Backup: Click "Export Backup" / "Export JSON" anytime to download a complete portable archive of your story, episodes, chapters, and checkpoints.',
     ],
     followUpIds: ['local-vs-cloud'],

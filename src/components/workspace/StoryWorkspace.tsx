@@ -31,6 +31,7 @@ import { SlashCommandsTab } from './SlashCommandsTab';
 
 interface StoryWorkspaceProps {
   storyId: string;
+  allStories: Story[];
   onOpenStory: (storyId: string) => void;
   onBackToLibrary: () => void;
   onStoryTitleChange?: (title: string) => void;
@@ -45,6 +46,7 @@ type WorkspaceTab = WorkspaceTabId;
 
 export function StoryWorkspace({
   storyId,
+  allStories,
   onOpenStory,
   onBackToLibrary,
   onStoryTitleChange,
@@ -319,8 +321,10 @@ export function StoryWorkspace({
       {activeTab === 'episodes' && (
         <EpisodesTab
           story={story}
+          allStories={allStories}
           episodes={episodes}
           snapshots={snapshots}
+          onOpenStory={onOpenStory}
           onSaveEpisode={saveEpisode}
           onDeleteEpisode={deleteEpisode}
           onCreateCheckpoint={async (label) => {

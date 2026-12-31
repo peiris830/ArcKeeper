@@ -4,6 +4,7 @@ import {
   Flag,
   HeartHandshake,
   Lock,
+  Network,
   Pin,
   Plus,
   Search,
@@ -22,13 +23,14 @@ import {
   type Story,
   type WorldMemory,
 } from '../../types/story';
+import { RelationshipGraphPanel } from './RelationshipGraphPanel';
 
 interface CodexRelationsTabProps {
   story: Story;
   onChange: (updater: (prev: Story) => Story) => void;
 }
 
-type SubView = 'characters' | 'factions' | 'codex' | 'memories';
+type SubView = 'characters' | 'graph' | 'factions' | 'codex' | 'memories';
 
 const CODEX_CATEGORIES: CodexCategory[] = [
   'Lore',
@@ -203,6 +205,11 @@ export function CodexRelationsTab({ story, onChange }: CodexRelationsTabProps) {
               icon: HeartHandshake,
             },
             {
+              id: 'graph' as const,
+              label: 'Affinity Graph',
+              icon: Network,
+            },
+            {
               id: 'factions' as const,
               label: `Factions (${story.factions.length})`,
               icon: Flag,
@@ -237,7 +244,7 @@ export function CodexRelationsTab({ story, onChange }: CodexRelationsTabProps) {
         <button
           type="button"
           onClick={() => {
-            if (subView === 'characters') addCharacter();
+            if (subView === 'characters' || subView === 'graph') addCharacter();
             if (subView === 'factions') addFaction();
             if (subView === 'codex') addCodex();
             if (subView === 'memories') addWorldMemory();
@@ -246,7 +253,7 @@ export function CodexRelationsTab({ story, onChange }: CodexRelationsTabProps) {
         >
           <Plus className="h-3.5 w-3.5" />
           Add{' '}
-          {subView === 'characters'
+          {subView === 'characters' || subView === 'graph'
             ? 'Character'
             : subView === 'factions'
             ? 'Faction'
@@ -255,6 +262,16 @@ export function CodexRelationsTab({ story, onChange }: CodexRelationsTabProps) {
             : 'Memory'}
         </button>
       </div>
+
+      {/* INTERACTIVE RELATIONSHIP & FACTION GRAPH */}
+      {subView === 'graph' && (
+        <RelationshipGraphPanel
+          story={story}
+          onUpdateCharacter={updateChar}
+          onUpdateFaction={updateFaction}
+          onJumpToCharacterCards={() => setSubView('characters')}
+        />
+      )}
 
       {/* CHARACTERS & AFFINITY */}
       {subView === 'characters' && (

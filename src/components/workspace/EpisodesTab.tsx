@@ -14,11 +14,14 @@ import {
 import { useState } from 'react';
 import type { SnapshotRecord } from '../../types/snapshot';
 import { createId, type EpisodeRecord, type Story } from '../../types/story';
+import { WorkspaceMultiversePanel } from './MultiverseTreePanel';
 
 interface EpisodesTabProps {
   story: Story;
+  allStories: Story[];
   episodes: EpisodeRecord[];
   snapshots: SnapshotRecord[];
+  onOpenStory: (storyId: string) => void;
   onSaveEpisode: (ep: EpisodeRecord) => Promise<void>;
   onDeleteEpisode: (id: string) => Promise<void>;
   onCreateCheckpoint: (label?: string) => Promise<void>;
@@ -29,8 +32,10 @@ interface EpisodesTabProps {
 
 export function EpisodesTab({
   story,
+  allStories,
   episodes,
   snapshots,
+  onOpenStory,
   onSaveEpisode,
   onDeleteEpisode,
   onCreateCheckpoint,
@@ -73,7 +78,18 @@ export function EpisodesTab({
   };
 
   return (
-    <div className="grid gap-5 sm:gap-6 lg:grid-cols-12">
+    <div className="space-y-5 sm:space-y-6">
+      {/* Interactive Visual Timeline & Multiverse Map */}
+      <WorkspaceMultiversePanel
+        story={story}
+        allStories={allStories}
+        episodes={episodes}
+        snapshots={snapshots}
+        onOpenStory={onOpenStory}
+        onBranchSnapshot={onBranchSnapshot}
+      />
+
+      <div className="grid gap-5 sm:gap-6 lg:grid-cols-12">
       {/* Left: Episode Archive (7 cols) */}
       <section className="min-w-0 space-y-4 lg:col-span-7">
         <div className="flex items-center justify-between rounded-2xl border border-stone-200 bg-white px-5 py-3.5 shadow-2xs">
@@ -403,6 +419,7 @@ export function EpisodesTab({
           </div>
         )}
       </section>
+      </div>
     </div>
   );
 }

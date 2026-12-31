@@ -147,6 +147,7 @@ function ArcKeeperShell() {
         {activeStoryId ? (
           <StoryWorkspace
             storyId={activeStoryId}
+            allStories={allStories}
             onOpenStory={(id) => setActiveStoryId(id)}
             onBackToLibrary={handleBackToLibrary}
             onStoryTitleChange={setActiveTitle}
