@@ -5,12 +5,15 @@ import {
   formatModifier,
   getAffinityLabel,
   type AbilityItem,
+  type BookChapter,
+  type BookFormat,
   type CharacterRelation,
   type CodexCategory,
   type CodexEntry,
   type EpisodeRecord,
   type FactionReputation,
   type InventoryItem,
+  type PlotDirection,
   type SaveSnapshot,
   type SaveSnapshotAbilityInput,
   type SaveSnapshotInventoryInput,
@@ -697,4 +700,234 @@ export function compileMcpStoryContext(
       ? `**LAUNCH NOW:** Begin Episode ${story.currentEpisode} (${story.sceneTitle}) cleanly from the Opening Scene, never speak for **${story.protagonist.name}**, render a compact 2-line HUD footer, and await the player's action.`
       : `**RESUME NOW:** Continue seamlessly from Episode ${story.currentEpisode} at **${story.location}**, never speak for **${story.protagonist.name}**, render a compact 2-line HUD footer, and await the player's next move.`,
   ].join('\n');
+}
+
+const BOOK_FORMAT_GUIDES: Record<BookFormat, { label: string; guide: string }> = {
+  'light-novel': {
+    label: 'Light Novel Volume',
+    guide:
+      'Write in crisp, luminous Japanese light-novel prose: expressive dialogue, sharp inner thoughts, clean scene breaks (---), dramatic hooks, and 1–2 [ILLUSTRATION CUE: ...] moments matching the story Visual Style.',
+  },
+  'epic-novel': {
+    label: 'Epic / Literary Novel',
+    guide:
+      'Write in immersive third-person limited literary prose with rich sensory worldbuilding, deep character psychology, and layered chapter arcs.',
+  },
+  'anime-screenplay': {
+    label: 'Anime Episode Screenplay',
+    guide:
+      'Format as a 24-minute prestige anime episode script: [COLD OPEN], [OP THEME CUE], [ACT A], [EYE-CATCH], [ACT B], sakuga camera/action blocks, expressive dialogue, [ED THEME CUE], and [NEXT EPISODE PREVIEW].',
+  },
+  'manga-storyboard': {
+    label: 'Manga / Webtoon Storyboard Script',
+    guide:
+      'Format page-by-page and panel-by-panel with camera framing (close-up, wide splash, Dutch angle), visual choreography, SFX lettering, and speech/thought bubbles.',
+  },
+  'cyoa-gamebook': {
+    label: 'CYOA Interactive Gamebook',
+    guide:
+      'Format as numbered branching passages ([Section 1], [Section 2]...) with meaningful player choices ("→ Turn to Section X"), optional 1d20 + stat checks, and multiple earned outcomes.',
+  },
+  'visual-novel-script': {
+    label: 'Visual Novel / Audio Drama Script',
+    guide:
+      'Format with [SCENE], [BGM], [SFX], character expression cues (e.g., SERAPHINA [guarded, hand on hilt]: "..."), narration lines, and marked Route Choice points.',
+  },
+};
+
+const PLOT_DIRECTION_GUIDES: Record<PlotDirection, { label: string; guide: string }> = {
+  'canon-faithful': {
+    label: 'Canon Faithful',
+    guide:
+      'Adapt the canonical Episode Archive, protagonist stats/authorities, character affinities, and World Memories faithfully into polished book form.',
+  },
+  'dark-twist': {
+    label: 'High-Stakes / Dark Twist',
+    guide:
+      'Steer this adaptation down an intense alternate timeline: hidden secrets detonate early, faction betrayals escalate, and Authorities carry steeper dramatic costs.',
+  },
+  'romance-spotlight': {
+    label: 'Romance / Bond Spotlight',
+    guide:
+      'Focus on slow-burn chemistry, dual-POV longing, unspoken inner thoughts, and emotional vulnerability between the protagonist and the spotlight character.',
+  },
+  'slice-of-life': {
+    label: 'Slice-of-Life / Comedy Spin-Off',
+    guide:
+      'Re-imagine as a bright, heartwarming anime OVA / side volume filled with cozy worldbuilding, witty banter, and comedic misunderstandings among the cast.',
+  },
+  'rival-pov': {
+    label: 'Rival / Antagonist POV',
+    guide:
+      'Retell the chapter strictly through another character, rival, or antagonist’s eyes—highlighting how enigmatic or overwhelming the protagonist looks from the outside.',
+  },
+  'custom-divergence': {
+    label: 'Custom "What-If" Divergence',
+    guide:
+      'Diverge boldly from canon following the custom What-If direction specified below, rippling consequences through every character and faction.',
+  },
+};
+
+export function compileMcpBookAdaptationBrief(
+  story: Story,
+  episodes: EpisodeRecord[],
+  options: {
+    format: BookFormat;
+    plotDirection: PlotDirection;
+    chapterNumber: number;
+    spotlightCharacter?: string;
+    customDivergence?: string;
+    chapterGoal?: string;
+    targetWordCount?: number;
+  }
+): string {
+  const fmt = BOOK_FORMAT_GUIDES[options.format];
+  const dir = PLOT_DIRECTION_GUIDES[options.plotDirection];
+  const existingChapters = [...(story.bookChapters ?? [])].sort(
+    (a, b) => a.chapterNumber - b.chapterNumber
+  );
+
+  const castLines =
+    story.characters.length > 0
+      ? story.characters
+          .map(
+            (c) =>
+              `- **${c.name}** (${c.role}, ${c.faction}) · Affinity ${c.affinity} (${getAffinityLabel(
+                c.affinity
+              )})${c.archetype ? ` · ${c.archetype}` : ''}${
+                c.speechStyle ? ` · Voice: ${c.speechStyle}` : ''
+              }${c.secret ? ` · Hidden Secret: ${c.secret}` : ''}`
+          )
+          .join('\n')
+      : '- Expand cast organically.';
+
+  const epLines =
+    episodes.length > 0
+      ? [...episodes]
+          .sort((a, b) => a.episodeNumber - b.episodeNumber)
+          .map(
+            (e) =>
+              `- **Ep. ${e.episodeNumber}: ${e.title}** — ${e.summary}${
+                e.cliffhanger ? ` (Cliffhanger: ${e.cliffhanger})` : ''
+              }`
+          )
+          .join('\n')
+      : `- Opening Scene: ${story.blueprint.openingIntro}`;
+
+  const prevChapters =
+    existingChapters.length > 0
+      ? [
+          '',
+          `## PREVIOUSLY SAVED BOOK CHAPTERS (${existingChapters.length})`,
+          ...existingChapters.slice(-4).map(
+            (ch) =>
+              `- **Ch. ${ch.chapterNumber}: ${ch.title}** (${ch.format} / ${ch.plotDirection}) — ${ch.content
+                .slice(0, 260)
+                .replace(/\s+/g, ' ')}…`
+          ),
+        ].join('\n')
+      : '';
+
+  return [
+    `# ARCKEEPER MCP BOOK ADAPTATION BRIEF — ${story.blueprint.title} (Chapter ${options.chapterNumber})`,
+    '',
+    `- **Story ID:** \`${story.id}\``,
+    `- **Book Format:** ${fmt.label}`,
+    `- **Plot Direction:** ${dir.label}`,
+    ...(options.spotlightCharacter ? [`- **Spotlight / POV Character:** ${options.spotlightCharacter}`] : []),
+    ...(options.customDivergence ? [`- **Custom "What-If" Divergence:** ${options.customDivergence}`] : []),
+    ...(options.chapterGoal ? [`- **Chapter Beats / Goal:** ${options.chapterGoal}`] : []),
+    `- **Target Length:** ~${options.targetWordCount ?? 1800} words`,
+    `- **Language:** ${story.blueprint.outputLanguage || 'English'}`,
+    '',
+    `## FORMAT STYLE RULES`,
+    fmt.guide,
+    '',
+    `## PLOT DIRECTION RULES`,
+    dir.guide,
+    '',
+    `## STORY BIBLE`,
+    `- **Genre:** ${story.blueprint.genre}`,
+    `- **Tone:** ${story.blueprint.tone}`,
+    `- **Visual Style:** ${story.blueprint.visualStyle}`,
+    `- **Premise:** ${story.blueprint.premise}`,
+    `- **Power System:** ${story.blueprint.powerSystem}`,
+    `- **Protagonist:** ${story.protagonist.name} — ${story.protagonist.title} (Lv. ${story.protagonist.level})`,
+    `- **Abilities:** ${story.protagonist.abilities.map((a) => `${a.name} [${a.tier}]`).join(', ') || 'None'}`,
+    '',
+    `### Cast`,
+    castLines,
+    '',
+    `### World Memories & Consequences`,
+    (story.worldMemories ?? []).length > 0
+      ? (story.worldMemories ?? [])
+          .map((m) => `- **${m.title}:** ${m.choice} -> ${m.consequence}`)
+          .join('\n')
+      : '- None recorded yet.',
+    '',
+    `### Canonical Episodes`,
+    epLines,
+    prevChapters,
+    '',
+    `---`,
+    `**NEXT STEP:** Draft the complete Chapter ${options.chapterNumber} now, and then call **\`save_book_chapter\`** with \`storyId: "${story.id}"\`, \`chapterNumber: ${options.chapterNumber}\`, \`format: "${options.format}"\`, and \`plotDirection: "${options.plotDirection}"\` so the chapter appears immediately in the ArcKeeper Book Studio for 1-click EPUB / PDF / HTML / Markdown export!`,
+  ].join('\n');
+}
+
+export function upsertBookChapterOnStory(
+  story: Story,
+  input: {
+    chapterNumber: number;
+    title: string;
+    format: BookFormat;
+    plotDirection: PlotDirection;
+    divergenceNote?: string;
+    content: string;
+  }
+): { updatedStory: Story; chapter: BookChapter; isNew: boolean } {
+  const now = new Date().toISOString();
+  const list = [...(story.bookChapters ?? [])];
+  const idx = list.findIndex((c) => c.chapterNumber === input.chapterNumber);
+
+  let chapter: BookChapter;
+  let isNew = false;
+
+  if (idx >= 0) {
+    chapter = {
+      ...list[idx],
+      title: input.title.trim(),
+      format: input.format,
+      plotDirection: input.plotDirection,
+      divergenceNote: input.divergenceNote?.trim() || list[idx].divergenceNote,
+      content: input.content.trim(),
+      updatedAt: now,
+    };
+    list[idx] = chapter;
+  } else {
+    isNew = true;
+    chapter = {
+      id: createId('ch'),
+      chapterNumber: input.chapterNumber,
+      title: input.title.trim(),
+      format: input.format,
+      plotDirection: input.plotDirection,
+      divergenceNote: input.divergenceNote?.trim(),
+      content: input.content.trim(),
+      createdAt: now,
+      updatedAt: now,
+    };
+    list.push(chapter);
+  }
+
+  list.sort((a, b) => a.chapterNumber - b.chapterNumber);
+
+  return {
+    updatedStory: {
+      ...story,
+      bookChapters: list,
+      updatedAt: now,
+    },
+    chapter,
+    isNew,
+  };
 }

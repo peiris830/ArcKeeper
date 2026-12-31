@@ -139,6 +139,18 @@ export const HELP_TOPICS: HelpTopic[] = [
     ],
   },
   {
+    id: 'book-studio',
+    question: 'How do I generate and export books in EPUB, PDF, HTML, or Markdown?',
+    keywords: ['book', 'epub', 'pdf', 'html', 'markdown', 'export', 'chapter', 'novel', 'screenplay', 'manga', 'cyoa', 'plot'],
+    answer:
+      'Open the "Book Studio" tab inside any story to adapt your campaign into different formats and plot directions—then export as a real .epub e-book, printable PDF, standalone HTML reader, or Markdown file.',
+    steps: [
+      'Pick any Format (Light Novel, Epic Novel, Anime Screenplay, Manga Script, CYOA Gamebook, or Visual Novel) and any Plot Direction (Canon Faithful, Dark Twist, Romance Spotlight, Slice-of-Life, Rival POV, or Custom What-If).',
+      'Copy the compiled Chapter Prompt into Gemini/Claude (or ask Claude/Gemini directly via ArcKeeper MCP using `prepare_book_adaptation` and `save_book_chapter`).',
+      'Save drafted chapters in the Manuscript shelf, then click EPUB 3, Print/PDF, Web Book (.html), or Markdown (.md) to export instantly at $0 cost.',
+    ],
+  },
+  {
     id: 'bgm-art',
     question: 'How do Ambient BGM and /illustrate scene prompts work?',
     keywords: ['bgm', 'music', 'audio', 'sound', 'illustrate', 'image', 'art', 'visual', 'mood'],

@@ -1,5 +1,6 @@
 import {
   BookOpen,
+  BookOpenText,
   Download,
   FileJson,
   Heart,
@@ -19,6 +20,7 @@ import { useStoryWorkspace } from '../../hooks/useStoryWorkspace';
 import { ImportSaveModal } from '../modals/ImportSaveModal';
 import { PromptCompilerModal } from '../modals/PromptCompilerModal';
 import { TurnComposerDrawer } from '../modals/TurnComposerDrawer';
+import { BookStudioTab } from './BookStudioTab';
 import { CharacterHudTab } from './CharacterHudTab';
 import { CodexRelationsTab } from './CodexRelationsTab';
 import { EpisodesTab } from './EpisodesTab';
@@ -34,7 +36,7 @@ interface StoryWorkspaceProps {
   onBgmPresetChange?: (preset: string) => void;
 }
 
-type WorkspaceTab = 'overview' | 'character' | 'codex' | 'episodes' | 'commands';
+type WorkspaceTab = 'overview' | 'character' | 'codex' | 'episodes' | 'book' | 'commands';
 
 export function StoryWorkspace({
   storyId,
@@ -143,6 +145,12 @@ export function StoryWorkspace({
       label: 'Episodes & Checkpoints',
       icon: History,
       badge: episodes.length,
+    },
+    {
+      id: 'book',
+      label: 'Book Studio',
+      icon: BookOpenText,
+      badge: (story.bookChapters ?? []).length || undefined,
     },
     {
       id: 'commands',
@@ -297,6 +305,9 @@ export function StoryWorkspace({
             onOpenStory(branched.id);
           }}
         />
+      )}
+      {activeTab === 'book' && (
+        <BookStudioTab story={story} episodes={episodes} onChange={updateStory} />
       )}
       {activeTab === 'commands' && <SlashCommandsTab story={story} onChange={updateStory} />}
 

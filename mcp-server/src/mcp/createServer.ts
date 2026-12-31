@@ -2,7 +2,9 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import {
   buildNewStoryFromInput,
+  compileMcpBookAdaptationBrief,
   compileMcpStoryContext,
+  upsertBookChapterOnStory,
 } from '../engine/storyEngine.js';
 import type { AdminStoryRepo } from '../firebase/adminRepo.js';
 import { calcD20Modifier, formatModifier, getAffinityLabel } from '../types.js';
@@ -28,9 +30,27 @@ const inventorySchema = z.union([
   }),
 ]);
 
+const bookFormatEnum = z.enum([
+  'light-novel',
+  'epic-novel',
+  'anime-screenplay',
+  'manga-storyboard',
+  'cyoa-gamebook',
+  'visual-novel-script',
+]);
+
+const plotDirectionEnum = z.enum([
+  'canon-faithful',
+  'dark-twist',
+  'romance-spotlight',
+  'slice-of-life',
+  'rival-pov',
+  'custom-divergence',
+]);
+
 /**
  * Creates an ArcKeeper McpServer instance wired to the owner's Firestore repository.
- * Registers all 10 interactive RPG studio tools.
+ * Registers all 13 interactive RPG & Book Studio tools.
  */
 export function createArcKeeperMcpServer(repo: AdminStoryRepo): McpServer {
   const server = new McpServer({
@@ -633,6 +653,156 @@ export function createArcKeeperMcpServer(repo: AdminStoryRepo): McpServer {
           ],
         };
       }
+    }
+  );
+
+  // 11. prepare_book_adaptation
+  server.tool(
+    'prepare_book_adaptation',
+    'Generate a complete Book Adaptation Brief for an ArcKeeper story in any format (Light Novel, Epic Novel, Anime Screenplay, Manga Script, CYOA Gamebook, Visual Novel) and any Plot Direction (Canon Faithful, Dark Twist, Romance Spotlight, Slice-of-Life, Rival POV, or Custom What-If).',
+    {
+      storyId: z.string(),
+      format: bookFormatEnum.default('light-novel'),
+      plotDirection: plotDirectionEnum.default('canon-faithful'),
+      chapterNumber: z.number().int().min(1).optional(),
+      spotlightCharacter: z.string().optional(),
+      customDivergence: z.string().optional(),
+      chapterGoal: z.string().optional(),
+      targetWordCount: z.number().int().min(300).max(8000).default(1800),
+    },
+    async ({
+      storyId,
+      format,
+      plotDirection,
+      chapterNumber,
+      spotlightCharacter,
+      customDivergence,
+      chapterGoal,
+      targetWordCount,
+    }) => {
+      const story = await repo.getStory(storyId);
+      if (!story) {
+        return {
+          isError: true,
+          content: [{ type: 'text', text: `Story "${storyId}" not found.` }],
+        };
+      }
+      const episodes = await repo.listEpisodes(storyId);
+      const existing = story.bookChapters ?? [];
+      const nextChapterNum =
+        chapterNumber ??
+        (existing.length > 0 ? Math.max(...existing.map((c) => c.chapterNumber)) + 1 : 1);
+
+      const brief = compileMcpBookAdaptationBrief(story, episodes, {
+        format,
+        plotDirection,
+        chapterNumber: nextChapterNum,
+        spotlightCharacter,
+        customDivergence,
+        chapterGoal,
+        targetWordCount,
+      });
+
+      return {
+        content: [{ type: 'text', text: brief }],
+      };
+    }
+  );
+
+  // 12. save_book_chapter
+  server.tool(
+    'save_book_chapter',
+    'Save (or update) a full drafted book chapter directly into the ArcKeeper Book Studio in Firestore so the user can export it immediately as EPUB, PDF, HTML, or Markdown.',
+    {
+      storyId: z.string(),
+      chapterNumber: z.number().int().min(1),
+      title: z.string().min(1),
+      format: bookFormatEnum.default('light-novel'),
+      plotDirection: plotDirectionEnum.default('canon-faithful'),
+      divergenceNote: z.string().optional(),
+      content: z.string().min(1).describe('Full chapter text / script in Markdown or plain text.'),
+    },
+    async ({ storyId, chapterNumber, title, format, plotDirection, divergenceNote, content }) => {
+      const story = await repo.getStory(storyId);
+      if (!story) {
+        return {
+          isError: true,
+          content: [{ type: 'text', text: `Story "${storyId}" not found.` }],
+        };
+      }
+
+      const { updatedStory, chapter, isNew } = upsertBookChapterOnStory(story, {
+        chapterNumber,
+        title,
+        format,
+        plotDirection,
+        divergenceNote,
+        content,
+      });
+
+      await repo.saveStory(updatedStory);
+
+      const wordCount = chapter.content.split(/\s+/).filter(Boolean).length;
+      return {
+        content: [
+          {
+            type: 'text',
+            text: JSON.stringify(
+              {
+                status: isNew ? 'chapter_saved' : 'chapter_updated',
+                storyId,
+                chapterId: chapter.id,
+                chapterNumber: chapter.chapterNumber,
+                title: chapter.title,
+                format: chapter.format,
+                plotDirection: chapter.plotDirection,
+                wordCount,
+                totalChaptersInBook: (updatedStory.bookChapters ?? []).length,
+                message: `Saved Chapter ${chapter.chapterNumber}: "${chapter.title}" (${wordCount} words). Open the Book Studio tab in ArcKeeper to export as EPUB, PDF, HTML, or Markdown!`,
+              },
+              null,
+              2
+            ),
+          },
+        ],
+      };
+    }
+  );
+
+  // 13. list_book_chapters
+  server.tool(
+    'list_book_chapters',
+    'List all drafted Book Studio chapters for a story (optionally including full chapter text so you can continue writing the next chapter seamlessly).',
+    {
+      storyId: z.string(),
+      includeContent: z.boolean().default(false),
+    },
+    async ({ storyId, includeContent }) => {
+      const story = await repo.getStory(storyId);
+      if (!story) {
+        return {
+          isError: true,
+          content: [{ type: 'text', text: `Story "${storyId}" not found.` }],
+        };
+      }
+
+      const chapters = [...(story.bookChapters ?? [])]
+        .sort((a, b) => a.chapterNumber - b.chapterNumber)
+        .map((c) => ({
+          chapterId: c.id,
+          chapterNumber: c.chapterNumber,
+          title: c.title,
+          format: c.format,
+          plotDirection: c.plotDirection,
+          divergenceNote: c.divergenceNote ?? null,
+          wordCount: c.content.split(/\s+/).filter(Boolean).length,
+          updatedAt: c.updatedAt,
+          ...(includeContent ? { content: c.content } : {}),
+        }));
+
+      return {
+        content: [{ type: 'text', text: JSON.stringify(chapters, null, 2) }],
+      };
     }
   );
 

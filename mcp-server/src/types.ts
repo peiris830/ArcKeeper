@@ -126,6 +126,34 @@ export interface StoryBlueprint {
   bgmPreset?: string;
 }
 
+export type BookFormat =
+  | 'light-novel'
+  | 'epic-novel'
+  | 'anime-screenplay'
+  | 'manga-storyboard'
+  | 'cyoa-gamebook'
+  | 'visual-novel-script';
+
+export type PlotDirection =
+  | 'canon-faithful'
+  | 'dark-twist'
+  | 'romance-spotlight'
+  | 'slice-of-life'
+  | 'rival-pov'
+  | 'custom-divergence';
+
+export interface BookChapter {
+  id: string;
+  chapterNumber: number;
+  title: string;
+  format: BookFormat;
+  plotDirection: PlotDirection;
+  divergenceNote?: string;
+  content: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface Story {
   id: string;
   blueprint: StoryBlueprint;
@@ -139,6 +167,7 @@ export interface Story {
   codex: CodexEntry[];
   worldMemories: WorldMemory[];
   slashCommands: SlashCommand[];
+  bookChapters?: BookChapter[];
   branchedFrom?: string;
   createdAt: string;
   updatedAt: string;
