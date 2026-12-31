@@ -659,26 +659,41 @@ export function createArcKeeperMcpServer(repo: AdminStoryRepo): McpServer {
   // 11. prepare_book_adaptation
   server.tool(
     'prepare_book_adaptation',
-    'Generate a complete Book Adaptation Brief for an ArcKeeper story in any format (Light Novel, Epic Novel, Anime Screenplay, Manga Script, CYOA Gamebook, Visual Novel) and any Plot Direction (Canon Faithful, Dark Twist, Romance Spotlight, Slice-of-Life, Rival POV, or Custom What-If).',
+    'Generate a complete Book Adaptation Brief for a single chapter, a whole finished book (with optional alternate endings/paths), or a multi-volume series in any format (Light Novel, Epic Novel, Anime Screenplay, Manga Script, CYOA Gamebook, Visual Novel) and Plot Direction.',
     {
       storyId: z.string(),
+      scope: z.enum(['chapter', 'whole-book', 'multi-volume']).default('chapter'),
       format: bookFormatEnum.default('light-novel'),
       plotDirection: plotDirectionEnum.default('canon-faithful'),
+      volumeNumber: z.number().int().min(1).max(20).default(1),
+      totalVolumes: z.number().int().min(1).max(10).optional(),
       chapterNumber: z.number().int().min(1).optional(),
+      chaptersInVolume: z.number().int().min(1).max(20).optional(),
+      branchingPaths: z
+        .array(z.string())
+        .optional()
+        .describe('Optional alternate story paths or endings (e.g., ["True Ending", "Dark Ending"]).'),
       spotlightCharacter: z.string().optional(),
       customDivergence: z.string().optional(),
       chapterGoal: z.string().optional(),
-      targetWordCount: z.number().int().min(300).max(8000).default(1800),
+      targetWordCount: z.number().int().min(300).max(8000).default(1600),
+      continuityBridge: z.string().optional(),
     },
     async ({
       storyId,
+      scope,
       format,
       plotDirection,
+      volumeNumber,
+      totalVolumes,
       chapterNumber,
+      chaptersInVolume,
+      branchingPaths,
       spotlightCharacter,
       customDivergence,
       chapterGoal,
       targetWordCount,
+      continuityBridge,
     }) => {
       const story = await repo.getStory(storyId);
       if (!story) {
@@ -688,19 +703,27 @@ export function createArcKeeperMcpServer(repo: AdminStoryRepo): McpServer {
         };
       }
       const episodes = await repo.listEpisodes(storyId);
-      const existing = story.bookChapters ?? [];
+      const existing = (story.bookChapters ?? []).filter(
+        (c) => (c.volumeNumber ?? 1) === volumeNumber
+      );
       const nextChapterNum =
         chapterNumber ??
         (existing.length > 0 ? Math.max(...existing.map((c) => c.chapterNumber)) + 1 : 1);
 
       const brief = compileMcpBookAdaptationBrief(story, episodes, {
+        scope,
         format,
         plotDirection,
+        volumeNumber,
+        totalVolumes,
         chapterNumber: nextChapterNum,
+        chaptersInVolume,
+        branchingPaths,
         spotlightCharacter,
         customDivergence,
         chapterGoal,
         targetWordCount,
+        continuityBridge,
       });
 
       return {
@@ -712,17 +735,34 @@ export function createArcKeeperMcpServer(repo: AdminStoryRepo): McpServer {
   // 12. save_book_chapter
   server.tool(
     'save_book_chapter',
-    'Save (or update) a full drafted book chapter directly into the ArcKeeper Book Studio in Firestore so the user can export it immediately as EPUB, PDF, HTML, or Markdown.',
+    'Save (or update) a drafted book chapter or alternate ending route directly into the ArcKeeper Book Studio in Firestore (supports multi-volume series and route labels for EPUB/PDF/HTML/Markdown export).',
     {
       storyId: z.string(),
+      volumeNumber: z.number().int().min(1).max(20).default(1),
+      volumeTitle: z.string().optional(),
       chapterNumber: z.number().int().min(1),
       title: z.string().min(1),
       format: bookFormatEnum.default('light-novel'),
       plotDirection: plotDirectionEnum.default('canon-faithful'),
+      routeLabel: z
+        .string()
+        .optional()
+        .describe('Optional alternate path label like "Path A" or "Path B" for branching endings.'),
       divergenceNote: z.string().optional(),
       content: z.string().min(1).describe('Full chapter text / script in Markdown or plain text.'),
     },
-    async ({ storyId, chapterNumber, title, format, plotDirection, divergenceNote, content }) => {
+    async ({
+      storyId,
+      volumeNumber,
+      volumeTitle,
+      chapterNumber,
+      title,
+      format,
+      plotDirection,
+      routeLabel,
+      divergenceNote,
+      content,
+    }) => {
       const story = await repo.getStory(storyId);
       if (!story) {
         return {
@@ -732,10 +772,13 @@ export function createArcKeeperMcpServer(repo: AdminStoryRepo): McpServer {
       }
 
       const { updatedStory, chapter, isNew } = upsertBookChapterOnStory(story, {
+        volumeNumber,
+        volumeTitle,
         chapterNumber,
         title,
         format,
         plotDirection,
+        routeLabel,
         divergenceNote,
         content,
       });
@@ -752,13 +795,17 @@ export function createArcKeeperMcpServer(repo: AdminStoryRepo): McpServer {
                 status: isNew ? 'chapter_saved' : 'chapter_updated',
                 storyId,
                 chapterId: chapter.id,
+                volumeNumber: chapter.volumeNumber ?? 1,
                 chapterNumber: chapter.chapterNumber,
+                routeLabel: chapter.routeLabel ?? null,
                 title: chapter.title,
                 format: chapter.format,
                 plotDirection: chapter.plotDirection,
                 wordCount,
                 totalChaptersInBook: (updatedStory.bookChapters ?? []).length,
-                message: `Saved Chapter ${chapter.chapterNumber}: "${chapter.title}" (${wordCount} words). Open the Book Studio tab in ArcKeeper to export as EPUB, PDF, HTML, or Markdown!`,
+                message: `Saved Vol. ${chapter.volumeNumber ?? 1} ${
+                  chapter.routeLabel ? chapter.routeLabel : `Chapter ${chapter.chapterNumber}`
+                }: "${chapter.title}" (${wordCount} words). Ready to export in ArcKeeper Book Studio!`,
               },
               null,
               2
@@ -772,7 +819,7 @@ export function createArcKeeperMcpServer(repo: AdminStoryRepo): McpServer {
   // 13. list_book_chapters
   server.tool(
     'list_book_chapters',
-    'List all drafted Book Studio chapters for a story (optionally including full chapter text so you can continue writing the next chapter seamlessly).',
+    'List all drafted Book Studio chapters across all volumes (optionally including full chapter text so you can continue writing the next chapter or volume seamlessly).',
     {
       storyId: z.string(),
       includeContent: z.boolean().default(false),
@@ -787,10 +834,15 @@ export function createArcKeeperMcpServer(repo: AdminStoryRepo): McpServer {
       }
 
       const chapters = [...(story.bookChapters ?? [])]
-        .sort((a, b) => a.chapterNumber - b.chapterNumber)
+        .sort(
+          (a, b) => (a.volumeNumber ?? 1) - (b.volumeNumber ?? 1) || a.chapterNumber - b.chapterNumber
+        )
         .map((c) => ({
           chapterId: c.id,
+          volumeNumber: c.volumeNumber ?? 1,
+          volumeTitle: c.volumeTitle ?? null,
           chapterNumber: c.chapterNumber,
+          routeLabel: c.routeLabel ?? null,
           title: c.title,
           format: c.format,
           plotDirection: c.plotDirection,

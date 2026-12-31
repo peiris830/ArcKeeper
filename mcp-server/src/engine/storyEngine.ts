@@ -772,19 +772,28 @@ export function compileMcpBookAdaptationBrief(
   story: Story,
   episodes: EpisodeRecord[],
   options: {
+    scope?: 'chapter' | 'whole-book' | 'multi-volume';
     format: BookFormat;
     plotDirection: PlotDirection;
+    volumeNumber?: number;
+    totalVolumes?: number;
     chapterNumber: number;
+    chaptersInVolume?: number;
+    branchingPaths?: string[];
     spotlightCharacter?: string;
     customDivergence?: string;
     chapterGoal?: string;
     targetWordCount?: number;
+    continuityBridge?: string;
   }
 ): string {
   const fmt = BOOK_FORMAT_GUIDES[options.format];
   const dir = PLOT_DIRECTION_GUIDES[options.plotDirection];
+  const scope = options.scope ?? 'chapter';
+  const volNum = options.volumeNumber ?? 1;
+  const totalVols = scope === 'multi-volume' ? Math.max(2, options.totalVolumes ?? 3) : 1;
   const existingChapters = [...(story.bookChapters ?? [])].sort(
-    (a, b) => a.chapterNumber - b.chapterNumber
+    (a, b) => (a.volumeNumber ?? 1) - (b.volumeNumber ?? 1) || a.chapterNumber - b.chapterNumber
   );
 
   const castLines =
@@ -819,25 +828,60 @@ export function compileMcpBookAdaptationBrief(
       ? [
           '',
           `## PREVIOUSLY SAVED BOOK CHAPTERS (${existingChapters.length})`,
-          ...existingChapters.slice(-4).map(
+          ...existingChapters.slice(-5).map(
             (ch) =>
-              `- **Ch. ${ch.chapterNumber}: ${ch.title}** (${ch.format} / ${ch.plotDirection}) — ${ch.content
-                .slice(0, 260)
+              `- **Vol. ${ch.volumeNumber ?? 1} · ${
+                ch.routeLabel ? ch.routeLabel : `Ch. ${ch.chapterNumber}`
+              }: ${ch.title}** (${ch.format} / ${ch.plotDirection}) — ${ch.content
+                .slice(0, 240)
                 .replace(/\s+/g, ' ')}…`
           ),
         ].join('\n')
       : '';
 
+  const pathsBlock =
+    options.branchingPaths && options.branchingPaths.length > 0
+      ? [
+          '',
+          `## BRANCHING PATHS & ALTERNATE ENDINGS`,
+          ...options.branchingPaths.map(
+            (p, i) => `${i + 1}. **Path ${String.fromCharCode(65 + i)}:** ${p}`
+          ),
+        ].join('\n')
+      : '';
+
+  const scopeDirective =
+    scope === 'multi-volume'
+      ? `Draft **Volume ${volNum} of ${totalVols}** (${
+          options.chaptersInVolume ?? 4
+        } chapters). If the full volume exceeds a single reply, draft 2–3 chapters at a time, call \`save_book_chapter\` for each completed chapter with \`volumeNumber: ${volNum}\`, and end with a concise \`[CONTINUITY HANDOFF]\` so the next prompt continues cleanly.`
+      : scope === 'whole-book'
+      ? `Draft a **Complete Finished Book** (${
+          options.chaptersInVolume ?? 5
+        } chapters from Opening Hook to Earned Finale${
+          options.branchingPaths && options.branchingPaths.length > 0
+            ? ' plus all requested Alternate Path / Ending sections'
+            : ''
+        }). To avoid truncation, draft in clean multi-chapter batches if needed, calling \`save_book_chapter\` for each chapter (and using \`routeLabel: "Path A" / "Path B"\` for alternate endings)!`
+      : `Draft **Chapter ${options.chapterNumber}** (Volume ${volNum}), then call **\`save_book_chapter\`** with \`storyId: "${story.id}"\`, \`volumeNumber: ${volNum}\`, \`chapterNumber: ${options.chapterNumber}\`, \`format: "${options.format}"\`, and \`plotDirection: "${options.plotDirection}"\`.`;
+
   return [
-    `# ARCKEEPER MCP BOOK ADAPTATION BRIEF — ${story.blueprint.title} (Chapter ${options.chapterNumber})`,
+    `# ARCKEEPER MCP BOOK ADAPTATION BRIEF — ${story.blueprint.title} (${
+      scope === 'multi-volume'
+        ? `Volume ${volNum}/${totalVols}`
+        : scope === 'whole-book'
+        ? 'Complete Finished Book'
+        : `Vol. ${volNum} · Chapter ${options.chapterNumber}`
+    })`,
     '',
     `- **Story ID:** \`${story.id}\``,
+    `- **Scope:** ${scope}`,
     `- **Book Format:** ${fmt.label}`,
     `- **Plot Direction:** ${dir.label}`,
     ...(options.spotlightCharacter ? [`- **Spotlight / POV Character:** ${options.spotlightCharacter}`] : []),
     ...(options.customDivergence ? [`- **Custom "What-If" Divergence:** ${options.customDivergence}`] : []),
-    ...(options.chapterGoal ? [`- **Chapter Beats / Goal:** ${options.chapterGoal}`] : []),
-    `- **Target Length:** ~${options.targetWordCount ?? 1800} words`,
+    ...(options.chapterGoal ? [`- **Arc / Chapter Beats:** ${options.chapterGoal}`] : []),
+    `- **Target Words / Chapter:** ~${options.targetWordCount ?? 1600} words`,
     `- **Language:** ${story.blueprint.outputLanguage || 'English'}`,
     '',
     `## FORMAT STYLE RULES`,
@@ -845,6 +889,7 @@ export function compileMcpBookAdaptationBrief(
     '',
     `## PLOT DIRECTION RULES`,
     dir.guide,
+    pathsBlock,
     '',
     `## STORY BIBLE`,
     `- **Genre:** ${story.blueprint.genre}`,
@@ -868,26 +913,39 @@ export function compileMcpBookAdaptationBrief(
     `### Canonical Episodes`,
     epLines,
     prevChapters,
+    ...(options.continuityBridge
+      ? ['', `## CONTINUITY BRIDGE`, options.continuityBridge]
+      : []),
     '',
     `---`,
-    `**NEXT STEP:** Draft the complete Chapter ${options.chapterNumber} now, and then call **\`save_book_chapter\`** with \`storyId: "${story.id}"\`, \`chapterNumber: ${options.chapterNumber}\`, \`format: "${options.format}"\`, and \`plotDirection: "${options.plotDirection}"\` so the chapter appears immediately in the ArcKeeper Book Studio for 1-click EPUB / PDF / HTML / Markdown export!`,
+    `**EXECUTION PLAN:** ${scopeDirective}`,
   ].join('\n');
 }
 
 export function upsertBookChapterOnStory(
   story: Story,
   input: {
+    volumeNumber?: number;
+    volumeTitle?: string;
     chapterNumber: number;
     title: string;
     format: BookFormat;
     plotDirection: PlotDirection;
+    routeLabel?: string;
     divergenceNote?: string;
     content: string;
   }
 ): { updatedStory: Story; chapter: BookChapter; isNew: boolean } {
   const now = new Date().toISOString();
+  const volNum = input.volumeNumber ?? 1;
+  const routeKey = (input.routeLabel ?? '').trim().toLowerCase();
   const list = [...(story.bookChapters ?? [])];
-  const idx = list.findIndex((c) => c.chapterNumber === input.chapterNumber);
+  const idx = list.findIndex(
+    (c) =>
+      (c.volumeNumber ?? 1) === volNum &&
+      c.chapterNumber === input.chapterNumber &&
+      (c.routeLabel ?? '').trim().toLowerCase() === routeKey
+  );
 
   let chapter: BookChapter;
   let isNew = false;
@@ -895,9 +953,12 @@ export function upsertBookChapterOnStory(
   if (idx >= 0) {
     chapter = {
       ...list[idx],
+      volumeNumber: volNum,
+      volumeTitle: input.volumeTitle?.trim() || list[idx].volumeTitle,
       title: input.title.trim(),
       format: input.format,
       plotDirection: input.plotDirection,
+      routeLabel: input.routeLabel?.trim() || list[idx].routeLabel,
       divergenceNote: input.divergenceNote?.trim() || list[idx].divergenceNote,
       content: input.content.trim(),
       updatedAt: now,
@@ -907,10 +968,13 @@ export function upsertBookChapterOnStory(
     isNew = true;
     chapter = {
       id: createId('ch'),
+      volumeNumber: volNum,
+      volumeTitle: input.volumeTitle?.trim(),
       chapterNumber: input.chapterNumber,
       title: input.title.trim(),
       format: input.format,
       plotDirection: input.plotDirection,
+      routeLabel: input.routeLabel?.trim(),
       divergenceNote: input.divergenceNote?.trim(),
       content: input.content.trim(),
       createdAt: now,
@@ -919,7 +983,9 @@ export function upsertBookChapterOnStory(
     list.push(chapter);
   }
 
-  list.sort((a, b) => a.chapterNumber - b.chapterNumber);
+  list.sort(
+    (a, b) => (a.volumeNumber ?? 1) - (b.volumeNumber ?? 1) || a.chapterNumber - b.chapterNumber
+  );
 
   return {
     updatedStory: {

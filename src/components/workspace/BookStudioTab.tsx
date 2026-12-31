@@ -1,4 +1,5 @@
 import {
+  BookCopy,
   BookDown,
   BookOpenText,
   Check,
@@ -7,6 +8,8 @@ import {
   Copy,
   FileCode2,
   FileText,
+  GitBranch,
+  Layers,
   Plus,
   Printer,
   Sparkles,
@@ -16,23 +19,24 @@ import {
 import { useMemo, useState } from 'react';
 import {
   BOOK_FORMATS,
-  compileBookAdaptationPrompt,
+  compileBookPromptQueue,
   exportBookAsEpub,
   exportBookAsHtml,
   exportBookAsMarkdown,
   formatBookChapterBadge,
   openPrintableBookPdf,
+  parseBulkChaptersFromText,
   PLOT_DIRECTIONS,
+  type BookGenerationScope,
   type ExportBookOptions,
 } from '../../engine/bookStudio';
 import { estimateTokens } from '../../engine/promptCompiler';
-import {
-  createId,
-  type BookChapter,
-  type BookFormat,
-  type EpisodeRecord,
-  type PlotDirection,
-  type Story,
+import type {
+  BookChapter,
+  BookFormat,
+  EpisodeRecord,
+  PlotDirection,
+  Story,
 } from '../../types/story';
 
 interface BookStudioTabProps {
@@ -43,63 +47,101 @@ interface BookStudioTabProps {
 
 export function BookStudioTab({ story, episodes, onChange }: BookStudioTabProps) {
   const chapters = useMemo(
-    () => [...(story.bookChapters ?? [])].sort((a, b) => a.chapterNumber - b.chapterNumber),
+    () =>
+      [...(story.bookChapters ?? [])].sort(
+        (a, b) => (a.volumeNumber ?? 1) - (b.volumeNumber ?? 1) || a.chapterNumber - b.chapterNumber
+      ),
     [story.bookChapters]
   );
 
-  // Adaptation Prompt Builder state
+  const availableVolumes = useMemo(() => {
+    const set = new Set<number>(chapters.map((c) => c.volumeNumber ?? 1));
+    return [...set].sort((a, b) => a - b);
+  }, [chapters]);
+
+  // Scope & Adaptation Prompt Builder state
+  const [scope, setScope] = useState<BookGenerationScope>('single-chapter');
   const [format, setFormat] = useState<BookFormat>('light-novel');
   const [plotDirection, setPlotDirection] = useState<PlotDirection>('canon-faithful');
   const [chapterNum, setChapterNum] = useState<number>(() =>
     chapters.length > 0 ? Math.max(...chapters.map((c) => c.chapterNumber)) + 1 : 1
   );
+  const [totalVolumes, setTotalVolumes] = useState<number>(3);
+  const [chaptersPerVolume, setChaptersPerVolume] = useState<number>(4);
+  const [wordsPerChapter, setWordsPerChapter] = useState<number>(1500);
+  const [includeBranchingPaths, setIncludeBranchingPaths] = useState<boolean>(false);
+  const [branchingPaths, setBranchingPaths] = useState<string[]>([
+    'True Ending — Sovereign’s Mercy (earned through high affinity & restraint)',
+    'Dark Ending — Throne of Absolute Causality (unleashed power at steep cost)',
+  ]);
   const [spotlightCharacter, setSpotlightCharacter] = useState('');
   const [customDivergence, setCustomDivergence] = useState('');
   const [chapterGoal, setChapterGoal] = useState('');
-  const [targetWordCount, setTargetWordCount] = useState(1800);
-  const [showPromptPreview, setShowPromptPreview] = useState(false);
-  const [copiedPrompt, setCopiedPrompt] = useState(false);
+  const [continuityBridge, setContinuityBridge] = useState('');
+
+  // Prompt queue UI state
+  const [copiedPartIdx, setCopiedPartIdx] = useState<number | null>(null);
+  const [completedParts, setCompletedParts] = useState<Record<number, boolean>>({});
+  const [previewPartIdx, setPreviewPartIdx] = useState<number | null>(null);
 
   // Export state
   const [exportSource, setExportSource] = useState<ExportBookOptions['source']>(
     chapters.length > 0 ? 'chapters' : 'episodes'
   );
+  const [volumeFilter, setVolumeFilter] = useState<'all' | number>('all');
   const [authorName, setAuthorName] = useState('');
   const [includeCastAppendix, setIncludeCastAppendix] = useState(true);
   const [includeCodexAppendix, setIncludeCodexAppendix] = useState(true);
   const [exportToast, setExportToast] = useState<string | null>(null);
 
-  // New chapter paste box
+  // Add / Bulk Import chapter box
   const [showAddChapter, setShowAddChapter] = useState(false);
+  const [importVolumeNumber, setImportVolumeNumber] = useState<number>(1);
   const [draftTitle, setDraftTitle] = useState('');
   const [draftContent, setDraftContent] = useState('');
+  const [importNotice, setImportNotice] = useState<string | null>(null);
 
-  const compiledPrompt = useMemo(
+  const promptQueue = useMemo(
     () =>
-      compileBookAdaptationPrompt(story, episodes, {
+      compileBookPromptQueue(story, episodes, {
+        scope,
         format,
         plotDirection,
         chapterNumber: chapterNum,
+        totalVolumes,
+        chaptersPerVolume,
+        wordsPerChapter,
+        maxWordsPerPrompt: 3600,
+        includeBranchingPaths,
+        branchingPaths,
         spotlightCharacter,
         customDivergence,
         chapterGoal,
-        targetWordCount,
-        includeExistingChaptersContext: true,
+        continuityBridge,
       }),
     [
       story,
       episodes,
+      scope,
       format,
       plotDirection,
       chapterNum,
+      totalVolumes,
+      chaptersPerVolume,
+      wordsPerChapter,
+      includeBranchingPaths,
+      branchingPaths,
       spotlightCharacter,
       customDivergence,
       chapterGoal,
-      targetWordCount,
+      continuityBridge,
     ]
   );
 
-  const tokenStats = useMemo(() => estimateTokens(compiledPrompt), [compiledPrompt]);
+  const firstPartTokens = useMemo(
+    () => estimateTokens(promptQueue[0]?.prompt ?? ''),
+    [promptQueue]
+  );
 
   const totalBookWords = useMemo(
     () =>
@@ -115,44 +157,55 @@ export function BookStudioTab({ story, episodes, onChange }: BookStudioTabProps)
     window.setTimeout(() => setExportToast(null), 2600);
   };
 
-  const handleCopyPrompt = async () => {
-    await navigator.clipboard.writeText(compiledPrompt);
-    setCopiedPrompt(true);
-    window.setTimeout(() => setCopiedPrompt(false), 2000);
+  const copyPromptPart = async (partIndex: number, text: string) => {
+    await navigator.clipboard.writeText(text);
+    setCopiedPartIdx(partIndex);
+    setCompletedParts((prev) => ({ ...prev, [partIndex]: true }));
+    window.setTimeout(() => setCopiedPartIdx(null), 2000);
   };
 
   const currentExportOptions: ExportBookOptions = {
     source: exportSource,
+    volumeFilter,
     authorName,
     includeCastAppendix,
     includeCodexAppendix,
   };
 
-  const saveNewChapter = () => {
+  const savePastedChapters = () => {
     if (!draftContent.trim()) return;
-    const now = new Date().toISOString();
-    const nextNum =
-      chapters.length > 0 ? Math.max(...chapters.map((c) => c.chapterNumber)) + 1 : chapterNum;
-    const nextChapter: BookChapter = {
-      id: createId('ch'),
-      chapterNumber: nextNum,
-      title: draftTitle.trim() || `Chapter ${nextNum}`,
+    const volChapters = chapters.filter((c) => (c.volumeNumber ?? 1) === importVolumeNumber);
+    const nextStartNum =
+      volChapters.length > 0 ? Math.max(...volChapters.map((c) => c.chapterNumber)) + 1 : 1;
+
+    const parsed = parseBulkChaptersFromText(draftContent, {
+      volumeNumber: importVolumeNumber,
+      startingChapterNumber: nextStartNum,
       format,
       plotDirection,
       divergenceNote: customDivergence.trim() || spotlightCharacter.trim() || undefined,
-      content: draftContent.trim(),
-      createdAt: now,
-      updatedAt: now,
-    };
+    });
+
+    if (parsed.length === 1 && draftTitle.trim()) {
+      parsed[0].title = draftTitle.trim();
+    }
+
     onChange((prev) => ({
       ...prev,
-      bookChapters: [...(prev.bookChapters ?? []), nextChapter],
+      bookChapters: [...(prev.bookChapters ?? []), ...parsed],
     }));
+
     setDraftTitle('');
     setDraftContent('');
-    setChapterNum(nextNum + 1);
+    setChapterNum(nextStartNum + parsed.length);
     setExportSource('chapters');
     setShowAddChapter(false);
+    setImportNotice(
+      parsed.length > 1
+        ? `Smart-split and saved ${parsed.length} chapters/routes into Volume ${importVolumeNumber}!`
+        : `Saved "${parsed[0]?.title}" into Volume ${importVolumeNumber}!`
+    );
+    window.setTimeout(() => setImportNotice(null), 3500);
   };
 
   const updateChapter = (id: string, patch: Partial<BookChapter>) => {
@@ -175,29 +228,81 @@ export function BookStudioTab({ story, episodes, onChange }: BookStudioTabProps)
     <div className="space-y-6">
       {/* Top Grid: Adaptation Prompt Compiler (7 cols) + Multi-Format Book Exporter (5 cols) */}
       <div className="grid gap-5 sm:gap-6 lg:grid-cols-12">
-        {/* Left: Varying Plot Direction & Format Studio */}
+        {/* Left: Whole Book, Multi-Volume & Adaptation Studio */}
         <section className="min-w-0 space-y-5 rounded-2xl border border-stone-200 bg-white p-4 shadow-2xs sm:p-6 lg:col-span-7">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <div className="flex items-center gap-2">
                 <Wand2 className="h-4 w-4 text-indigo-600" />
                 <h2 className="font-display text-base font-bold text-slate-900">
-                  Book &amp; Adaptation Prompt Studio
+                  Book &amp; Series Adaptation Studio
                 </h2>
               </div>
               <p className="mt-0.5 text-xs text-slate-500">
-                Spin your story into a Light Novel, Anime Screenplay, Manga Script, or CYOA Gamebook
-                with any plot direction — via copy-paste or live MCP in Claude/Gemini.
+                Draft a single chapter, a complete finished book with alternate endings, or a
+                multi-volume series auto-split into safe sequential prompts.
               </p>
             </div>
             <span className="rounded-full bg-indigo-50 px-2.5 py-1 font-mono text-[11px] font-semibold text-indigo-700">
-              ~{tokenStats.approxTokens.toLocaleString()} tokens
+              {promptQueue.length > 1
+                ? `${promptQueue.length} prompts · ~${firstPartTokens.approxTokens.toLocaleString()} tok/ea`
+                : `~${firstPartTokens.approxTokens.toLocaleString()} tokens`}
             </span>
+          </div>
+
+          {/* 0. Generation Scope Switcher */}
+          <div>
+            <span className="text-xs font-bold text-slate-700">1. Generation Scope</span>
+            <div className="mt-2 grid gap-2 sm:grid-cols-3">
+              {[
+                {
+                  id: 'single-chapter' as const,
+                  label: 'Single Chapter',
+                  desc: 'One focused chapter at a time',
+                  icon: FileText,
+                },
+                {
+                  id: 'whole-book' as const,
+                  label: 'Whole Finished Book',
+                  desc: 'Complete arc + optional alt endings',
+                  icon: BookCopy,
+                },
+                {
+                  id: 'multi-volume' as const,
+                  label: 'Multi-Volume Series',
+                  desc: '2–6 volumes split into prompt chain',
+                  icon: Layers,
+                },
+              ].map(({ id, label, desc, icon: Icon }) => {
+                const active = scope === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => {
+                      setScope(id);
+                      setPreviewPartIdx(null);
+                    }}
+                    className={`rounded-xl border p-3 text-left transition ${
+                      active
+                        ? 'border-indigo-500 bg-indigo-50/80 ring-1 ring-indigo-200'
+                        : 'border-stone-200 bg-[#FAF9F6] hover:border-indigo-200 hover:bg-white'
+                    }`}
+                  >
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
+                      <Icon className="h-3.5 w-3.5 text-indigo-600" />
+                      {label}
+                    </div>
+                    <div className="mt-0.5 text-[11px] leading-snug text-slate-500">{desc}</div>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {/* 1. Format Picker */}
           <div>
-            <span className="text-xs font-bold text-slate-700">1. Choose Book Format</span>
+            <span className="text-xs font-bold text-slate-700">2. Choose Book Format</span>
             <div className="mt-2 grid gap-2 sm:grid-cols-2">
               {BOOK_FORMATS.map((f) => {
                 const active = format === f.id;
@@ -224,7 +329,7 @@ export function BookStudioTab({ story, episodes, onChange }: BookStudioTabProps)
 
           {/* 2. Plot Direction Picker */}
           <div>
-            <span className="text-xs font-bold text-slate-700">2. Choose Plot Direction</span>
+            <span className="text-xs font-bold text-slate-700">3. Choose Plot Direction</span>
             <div className="mt-2 grid gap-2 sm:grid-cols-2">
               {PLOT_DIRECTIONS.map((p) => {
                 const active = plotDirection === p.id;
@@ -249,29 +354,69 @@ export function BookStudioTab({ story, episodes, onChange }: BookStudioTabProps)
             </div>
           </div>
 
-          {/* 3. Fine-Tuning Options */}
+          {/* 3. Scope Parameters */}
           <div className="grid gap-3 sm:grid-cols-3">
-            <label className="block">
-              <span className="text-[11px] font-semibold text-slate-600">Chapter #</span>
-              <input
-                type="number"
-                min={1}
-                value={chapterNum}
-                onChange={(e) => setChapterNum(Math.max(1, Number(e.target.value) || 1))}
-                className="mt-1 w-full rounded-xl border border-stone-200 bg-[#FAF9F6] px-3 py-1.5 font-mono text-xs font-bold text-slate-800"
-              />
-            </label>
+            {scope === 'single-chapter' ? (
+              <label className="block">
+                <span className="text-[11px] font-semibold text-slate-600">Chapter #</span>
+                <input
+                  type="number"
+                  min={1}
+                  value={chapterNum}
+                  onChange={(e) => setChapterNum(Math.max(1, Number(e.target.value) || 1))}
+                  className="mt-1 w-full rounded-xl border border-stone-200 bg-[#FAF9F6] px-3 py-1.5 font-mono text-xs font-bold text-slate-800"
+                />
+              </label>
+            ) : (
+              <>
+                {scope === 'multi-volume' && (
+                  <label className="block">
+                    <span className="text-[11px] font-semibold text-slate-600">
+                      Total Volumes (2–6)
+                    </span>
+                    <select
+                      value={totalVolumes}
+                      onChange={(e) => setTotalVolumes(Number(e.target.value))}
+                      className="mt-1 w-full rounded-xl border border-stone-200 bg-[#FAF9F6] px-2.5 py-1.5 text-xs font-bold text-slate-800"
+                    >
+                      {[2, 3, 4, 5, 6].map((v) => (
+                        <option key={v} value={v}>
+                          {v} Volumes
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                <label className="block">
+                  <span className="text-[11px] font-semibold text-slate-600">
+                    Chapters {scope === 'multi-volume' ? '/ Volume' : 'in Book'}
+                  </span>
+                  <select
+                    value={chaptersPerVolume}
+                    onChange={(e) => setChaptersPerVolume(Number(e.target.value))}
+                    className="mt-1 w-full rounded-xl border border-stone-200 bg-[#FAF9F6] px-2.5 py-1.5 text-xs font-bold text-slate-800"
+                  >
+                    {[3, 4, 5, 6, 8, 10, 12].map((c) => (
+                      <option key={c} value={c}>
+                        {c} Chapters
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </>
+            )}
 
             <label className="block">
-              <span className="text-[11px] font-semibold text-slate-600">Target Words</span>
+              <span className="text-[11px] font-semibold text-slate-600">Words / Chapter</span>
               <select
-                value={targetWordCount}
-                onChange={(e) => setTargetWordCount(Number(e.target.value))}
+                value={wordsPerChapter}
+                onChange={(e) => setWordsPerChapter(Number(e.target.value))}
                 className="mt-1 w-full rounded-xl border border-stone-200 bg-[#FAF9F6] px-2.5 py-1.5 text-xs text-slate-800"
               >
-                <option value={1000}>~1,000 words (Crisp)</option>
-                <option value={1800}>~1,800 words (LN Chapter)</option>
-                <option value={3000}>~3,000 words (Full Chapter)</option>
+                <option value={900}>~900 words (Snappy)</option>
+                <option value={1500}>~1,500 words (LN Standard)</option>
+                <option value={2200}>~2,200 words (Rich Novel)</option>
+                <option value={3200}>~3,200 words (Long Chapter)</option>
               </select>
             </label>
 
@@ -295,6 +440,71 @@ export function BookStudioTab({ story, episodes, onChange }: BookStudioTabProps)
             </label>
           </div>
 
+          {/* Alternate Paths / Multiple Endings Builder (for Whole Book & Multi-Volume) */}
+          {scope !== 'single-chapter' && (
+            <div className="rounded-2xl border border-violet-200/80 bg-violet-50/40 p-4">
+              <label className="flex cursor-pointer items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-900">
+                  <GitBranch className="h-3.5 w-3.5 text-violet-600" />
+                  Include Branching Story Paths &amp; Alternate Endings
+                </span>
+                <input
+                  type="checkbox"
+                  checked={includeBranchingPaths}
+                  onChange={(e) => setIncludeBranchingPaths(e.target.checked)}
+                  className="h-4 w-4 rounded accent-indigo-600"
+                />
+              </label>
+
+              {includeBranchingPaths && (
+                <div className="mt-3 space-y-2">
+                  {branchingPaths.map((path, idx) => (
+                    <div key={idx} className="flex items-center gap-2">
+                      <span className="shrink-0 rounded-md bg-white px-2 py-1 font-mono text-[11px] font-bold text-violet-700 ring-1 ring-violet-200">
+                        Path {String.fromCharCode(65 + idx)}
+                      </span>
+                      <input
+                        type="text"
+                        value={path}
+                        onChange={(e) =>
+                          setBranchingPaths((prev) =>
+                            prev.map((p, i) => (i === idx ? e.target.value : p))
+                          )
+                        }
+                        className="min-w-0 flex-1 rounded-lg border border-stone-200 bg-white px-2.5 py-1 text-xs text-slate-800"
+                      />
+                      {branchingPaths.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setBranchingPaths((prev) => prev.filter((_, i) => i !== idx))
+                          }
+                          className="rounded-lg p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                  {branchingPaths.length < 4 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setBranchingPaths((prev) => [
+                          ...prev,
+                          `Secret Ending — Alternate Fate #${prev.length + 1}`,
+                        ])
+                      }
+                      className="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1 text-[11px] font-semibold text-violet-700 ring-1 ring-violet-200 hover:bg-violet-50"
+                    >
+                      <Plus className="h-3 w-3" /> Add Another Path / Ending
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="block">
               <span className="text-[11px] font-semibold text-slate-600">
@@ -310,50 +520,131 @@ export function BookStudioTab({ story, episodes, onChange }: BookStudioTabProps)
             </label>
             <label className="block">
               <span className="text-[11px] font-semibold text-slate-600">
-                Chapter Focus / Key Beats (Optional)
+                {scope === 'single-chapter'
+                  ? 'Chapter Focus / Key Beats (Optional)'
+                  : 'Overall Arc / Ending Notes (Optional)'}
               </span>
               <input
                 type="text"
                 value={chapterGoal}
                 onChange={(e) => setChapterGoal(e.target.value)}
-                placeholder="e.g., End on the arrival at Skyport Valen"
+                placeholder="e.g., Build to the Skyport tournament & reveal the traitor"
                 className="mt-1 w-full rounded-xl border border-stone-200 bg-[#FAF9F6] px-3 py-1.5 text-xs text-slate-800 focus:bg-white focus:outline-none"
               />
             </label>
           </div>
 
-          {/* Actions */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-stone-100 pt-4">
-            <button
-              type="button"
-              onClick={() => setShowPromptPreview((v) => !v)}
-              className="inline-flex items-center gap-1 rounded-xl border border-stone-200 px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-stone-50"
-            >
-              {showPromptPreview ? (
-                <ChevronUp className="h-3.5 w-3.5" />
-              ) : (
-                <ChevronDown className="h-3.5 w-3.5" />
-              )}
-              {showPromptPreview ? 'Hide Prompt' : 'Preview Prompt'}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => void handleCopyPrompt()}
-              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold text-white shadow-xs transition ${
-                copiedPrompt ? 'bg-emerald-600' : 'bg-indigo-600 hover:bg-indigo-700'
-              }`}
-            >
-              {copiedPrompt ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-              {copiedPrompt ? 'Copied Book Prompt!' : 'Copy Chapter Prompt for AI Chat'}
-            </button>
-          </div>
-
-          {showPromptPreview && (
-            <pre className="max-h-72 overflow-auto whitespace-pre-wrap rounded-2xl border border-stone-200 bg-slate-50 p-4 font-mono text-[11px] leading-relaxed text-slate-800">
-              {compiledPrompt}
-            </pre>
+          {/* Multi-Part Continuity Bridge Input */}
+          {promptQueue.length > 1 && (
+            <label className="block rounded-2xl border border-sky-200/80 bg-sky-50/40 p-3.5">
+              <span className="text-[11px] font-bold text-sky-900">
+                Continuity Handoff Bridge (Optional — paste the previous part&rsquo;s [CONTINUITY
+                HANDOFF] summary before copying the next prompt in a fresh chat)
+              </span>
+              <textarea
+                rows={2}
+                value={continuityBridge}
+                onChange={(e) => setContinuityBridge(e.target.value)}
+                placeholder="Paste the AI's [CONTINUITY HANDOFF] paragraph from the end of Part 1 / Volume 1 here so the next prompt inherits every plot twist seamlessly..."
+                className="mt-1.5 w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs text-slate-800 focus:border-sky-400 focus:outline-none"
+              />
+            </label>
           )}
+
+          {/* Prompt Output / Multi-Volume Prompt Queue */}
+          <div className="space-y-2.5 border-t border-stone-100 pt-4">
+            {promptQueue.length > 1 && (
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-bold text-slate-800">
+                  Auto-Split Prompt Queue ({promptQueue.length} Context-Safe Prompts)
+                </span>
+                <span className="text-[11px] text-slate-500">
+                  Prevents chat output truncation!
+                </span>
+              </div>
+            )}
+
+            <div className="space-y-2">
+              {promptQueue.map((part) => {
+                const isCopied = copiedPartIdx === part.partIndex;
+                const isDone = Boolean(completedParts[part.partIndex]);
+                const isPreviewOpen = previewPartIdx === part.partIndex;
+
+                return (
+                  <div
+                    key={part.partIndex}
+                    className={`rounded-2xl border p-3 transition ${
+                      isDone
+                        ? 'border-emerald-200 bg-emerald-50/30'
+                        : 'border-stone-200 bg-[#FAF9F6]'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="rounded-full bg-indigo-600 px-2 py-0.5 font-mono text-[10px] font-bold text-white">
+                            {promptQueue.length > 1
+                              ? `Prompt ${part.partIndex}/${part.totalParts}`
+                              : 'Ready'}
+                          </span>
+                          <span className="text-xs font-bold text-slate-900">
+                            {part.volumeLabel}
+                          </span>
+                          <span className="text-[11px] text-slate-500">
+                            ({part.chapterRangeLabel} · ~{part.estOutputWords.toLocaleString()} words)
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPreviewPartIdx(isPreviewOpen ? null : part.partIndex)
+                          }
+                          className="inline-flex items-center gap-1 rounded-xl border border-stone-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-600 hover:bg-stone-50"
+                        >
+                          {isPreviewOpen ? (
+                            <ChevronUp className="h-3 w-3" />
+                          ) : (
+                            <ChevronDown className="h-3 w-3" />
+                          )}
+                          Preview
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => void copyPromptPart(part.partIndex, part.prompt)}
+                          className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs transition ${
+                            isCopied
+                              ? 'bg-emerald-600'
+                              : 'bg-indigo-600 hover:bg-indigo-700'
+                          }`}
+                        >
+                          {isCopied ? (
+                            <Check className="h-3.5 w-3.5" />
+                          ) : (
+                            <Copy className="h-3.5 w-3.5" />
+                          )}
+                          {isCopied
+                            ? 'Copied!'
+                            : promptQueue.length > 1
+                            ? `Copy Prompt ${part.partIndex}`
+                            : 'Copy Book Prompt'}
+                        </button>
+                      </div>
+                    </div>
+
+                    {isPreviewOpen && (
+                      <pre className="mt-3 max-h-72 overflow-auto break-words whitespace-pre-wrap rounded-xl border border-stone-200 bg-white p-3.5 font-mono text-[11px] leading-relaxed text-slate-800">
+                        {part.prompt}
+                      </pre>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
         </section>
 
         {/* Right: Multi-Format Instant Book Exporter */}
@@ -367,8 +658,8 @@ export function BookStudioTab({ story, episodes, onChange }: BookStudioTabProps)
                 </h2>
               </div>
               <p className="mt-0.5 text-xs text-slate-500">
-                Compile your story into a real e-book, printable PDF, Markdown manuscript, or
-                shareable HTML reader — 100% client-side, \$0 cost.
+                Export an individual Volume or the full Omnibus Series into a real e-book, printable
+                PDF, Markdown manuscript, or shareable HTML reader — 100% client-side, \$0 cost.
               </p>
             </div>
 
@@ -396,11 +687,34 @@ export function BookStudioTab({ story, episodes, onChange }: BookStudioTabProps)
                   <option value="episodes">
                     Episode Archive Chronicle ({episodes.length} episodes)
                   </option>
-                  <option value="both">
-                    Both Book Chapters + Episode Archive
-                  </option>
+                  <option value="both">Both Book Chapters + Episode Archive</option>
                 </select>
               </label>
+
+              {availableVolumes.length > 1 && exportSource !== 'episodes' && (
+                <label className="block">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                    Volume Selection
+                  </span>
+                  <select
+                    value={volumeFilter}
+                    onChange={(e) =>
+                      setVolumeFilter(e.target.value === 'all' ? 'all' : Number(e.target.value))
+                    }
+                    className="mt-1 w-full rounded-xl border border-stone-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800"
+                  >
+                    <option value="all">
+                      All Volumes Combined (Omnibus · {availableVolumes.length} Vols)
+                    </option>
+                    {availableVolumes.map((v) => (
+                      <option key={v} value={v}>
+                        Volume {v} Only (
+                        {chapters.filter((c) => (c.volumeNumber ?? 1) === v).length} chapters)
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
 
               <label className="block">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
@@ -445,7 +759,7 @@ export function BookStudioTab({ story, episodes, onChange }: BookStudioTabProps)
                   exportBookAsEpub(story, episodes, currentExportOptions);
                   notifyExport('Downloaded .epub e-book!');
                 }}
-                className="flex flex-col items-start gap-1 rounded-2xl border border-indigo-200 bg-indigo-50/70 p-3.5 text-left transition hover:bg-indigo-600 hover:text-white group"
+                className="group flex flex-col items-start gap-1 rounded-2xl border border-indigo-200 bg-indigo-50/70 p-3.5 text-left transition hover:bg-indigo-600 hover:text-white"
               >
                 <span className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-800 group-hover:text-white">
                   <BookOpenText className="h-4 w-4" />
@@ -462,7 +776,7 @@ export function BookStudioTab({ story, episodes, onChange }: BookStudioTabProps)
                   openPrintableBookPdf(story, episodes, currentExportOptions);
                   notifyExport('Opened printable light-novel PDF view.');
                 }}
-                className="flex flex-col items-start gap-1 rounded-2xl border border-sky-200 bg-sky-50/70 p-3.5 text-left transition hover:bg-sky-600 hover:text-white group"
+                className="group flex flex-col items-start gap-1 rounded-2xl border border-sky-200 bg-sky-50/70 p-3.5 text-left transition hover:bg-sky-600 hover:text-white"
               >
                 <span className="inline-flex items-center gap-1.5 text-xs font-bold text-sky-800 group-hover:text-white">
                   <Printer className="h-4 w-4" />
@@ -502,35 +816,36 @@ export function BookStudioTab({ story, episodes, onChange }: BookStudioTabProps)
                   <FileText className="h-4 w-4 text-sky-600" />
                   Markdown (.md)
                 </span>
-                <span className="text-[11px] text-slate-500">
-                  Obsidian, Notion, GitHub
-                </span>
+                <span className="text-[11px] text-slate-500">Obsidian, Notion, GitHub</span>
               </button>
             </div>
           </div>
 
           <div className="rounded-xl border border-indigo-100 bg-indigo-50/40 p-3 text-[11px] leading-relaxed text-indigo-900">
             <strong className="inline-flex items-center gap-1 font-semibold">
-              <Sparkles className="h-3 w-3" /> MCP Live Book Drafting:
+              <Sparkles className="h-3 w-3" /> MCP Live Series Drafting:
             </strong>{' '}
-            In Claude Pro or Gemini connected to ArcKeeper MCP, ask the AI to adapt this story in
-            any format &amp; plot direction — it can call{' '}
-            <code className="rounded bg-white px-1 py-0.5 font-mono">save_book_chapter</code> so
-            chapters appear automatically below!
+            In Claude Pro or Gemini connected to ArcKeeper MCP, ask for a whole finished book or
+            multi-volume series with multiple paths — it calls{' '}
+            <code className="rounded bg-white px-1 py-0.5 font-mono">prepare_book_adaptation</code>{' '}
+            &amp; <code className="rounded bg-white px-1 py-0.5 font-mono">save_book_chapter</code>{' '}
+            per volume/chapter directly into Firestore!
           </div>
         </section>
       </div>
 
       {/* Bottom Section: Saved Book Chapters Manuscript */}
-      <section className="space-y-4 rounded-2xl border border-stone-200 bg-white p-6 shadow-2xs">
+      <section className="space-y-4 rounded-2xl border border-stone-200 bg-white p-4 shadow-2xs sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="font-display text-base font-bold text-slate-900">
-              Book Manuscript Chapters ({chapters.length})
+              Book Manuscript Shelf ({chapters.length} Chapters
+              {availableVolumes.length > 1 ? ` · ${availableVolumes.length} Volumes` : ''})
             </h2>
             <p className="text-xs text-slate-500">
-              {totalBookWords.toLocaleString()} total words drafted · Paste chapters from Gemini /
-              Claude or sync live via MCP.
+              {totalBookWords.toLocaleString()} total words drafted · Paste a single chapter OR a
+              multi-chapter whole-book reply (auto-splits on <code className="font-mono">## Chapter</code>{' '}
+              &amp; <code className="font-mono">## Path</code> headings!).
             </p>
           </div>
           <button
@@ -539,44 +854,66 @@ export function BookStudioTab({ story, episodes, onChange }: BookStudioTabProps)
             className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
           >
             <Plus className="h-3.5 w-3.5" />
-            {showAddChapter ? 'Cancel' : 'Add / Paste Chapter'}
+            {showAddChapter ? 'Cancel' : 'Paste / Bulk Import Chapters'}
           </button>
         </div>
 
-        {/* Add Chapter Form */}
+        {importNotice && (
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-800">
+            {importNotice}
+          </div>
+        )}
+
+        {/* Add / Smart Bulk Import Chapter Form */}
         {showAddChapter && (
           <div className="space-y-3 rounded-2xl border border-indigo-200 bg-indigo-50/30 p-4">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <input
-                type="text"
-                value={draftTitle}
-                onChange={(e) => setDraftTitle(e.target.value)}
-                placeholder={`Chapter ${chapterNum} Title (e.g., The White Interval)`}
-                className="rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm font-semibold text-slate-900 focus:border-indigo-400 focus:outline-none"
-              />
-              <div className="flex items-center text-xs font-medium text-indigo-700">
-                Tagged as:{' '}
-                <strong className="ml-1">
-                  {BOOK_FORMATS.find((f) => f.id === format)?.label} ·{' '}
-                  {PLOT_DIRECTIONS.find((p) => p.id === plotDirection)?.label}
-                </strong>
-              </div>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <label className="block">
+                <span className="text-[11px] font-semibold text-slate-600">Target Volume #</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={20}
+                  value={importVolumeNumber}
+                  onChange={(e) => setImportVolumeNumber(Math.max(1, Number(e.target.value) || 1))}
+                  className="mt-1 w-full rounded-xl border border-stone-200 bg-white px-3 py-1.5 font-mono text-xs font-bold text-slate-900"
+                />
+              </label>
+              <label className="block sm:col-span-2">
+                <span className="text-[11px] font-semibold text-slate-600">
+                  Chapter Title (Optional — auto-detected when pasting multiple `## Chapter`
+                  headings!)
+                </span>
+                <input
+                  type="text"
+                  value={draftTitle}
+                  onChange={(e) => setDraftTitle(e.target.value)}
+                  placeholder="Leave blank for multi-chapter paste, or type a single chapter title..."
+                  className="mt-1 w-full rounded-xl border border-stone-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-900 focus:border-indigo-400 focus:outline-none"
+                />
+              </label>
             </div>
             <textarea
-              rows={8}
+              rows={9}
               value={draftContent}
               onChange={(e) => setDraftContent(e.target.value)}
-              placeholder="Paste the full chapter prose, screenplay, manga script, or CYOA passages generated by Gemini or Claude..."
-              className="w-full rounded-xl border border-stone-200 bg-white p-3.5 text-sm leading-relaxed text-slate-800 focus:border-indigo-400 focus:outline-none"
+              placeholder={
+                'Paste one chapter OR an entire multi-chapter reply from Gemini/Claude!\n\nExample:\n## Chapter 1: The White Interval\n...\n\n## Chapter 2: Skyport Valen\n...\n\n## Path B: Throne of Absolute Causality\n...'
+              }
+              className="w-full rounded-xl border border-stone-200 bg-white p-3.5 text-xs leading-relaxed text-slate-800 focus:border-indigo-400 focus:outline-none sm:text-sm"
             />
-            <div className="flex justify-end">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] text-slate-500">
+                Automatically strips trailing <code className="font-mono">[CONTINUITY HANDOFF]</code>{' '}
+                footers and splits multiple chapters/routes!
+              </span>
               <button
                 type="button"
                 disabled={!draftContent.trim()}
-                onClick={saveNewChapter}
+                onClick={savePastedChapters}
                 className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-40"
               >
-                Save Chapter to Book
+                Import &amp; Save to Volume {importVolumeNumber}
               </button>
             </div>
           </div>
@@ -584,10 +921,11 @@ export function BookStudioTab({ story, episodes, onChange }: BookStudioTabProps)
 
         {/* Saved Chapters List */}
         {chapters.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-stone-300 bg-[#FAF9F6] p-10 text-center text-sm text-slate-500">
-            No written book chapters saved yet. Pick a Format &amp; Plot Direction above to copy a
-            chapter prompt for Gemini/Claude, click <strong>Add / Paste Chapter</strong>, or export
-            your <strong>Episode Archive Chronicle</strong> directly!
+          <div className="rounded-2xl border border-dashed border-stone-300 bg-[#FAF9F6] p-8 text-center text-sm text-slate-500 sm:p-10">
+            No written book chapters saved yet. Pick a Scope (Single Chapter, Whole Finished Book,
+            or Multi-Volume Series), copy a prompt for Gemini/Claude, click{' '}
+            <strong>Paste / Bulk Import Chapters</strong>, or export your{' '}
+            <strong>Episode Archive Chronicle</strong> directly!
           </div>
         ) : (
           <div className="space-y-4">
@@ -599,15 +937,20 @@ export function BookStudioTab({ story, episodes, onChange }: BookStudioTabProps)
                   className="rounded-2xl border border-stone-200 bg-[#FAF9F6] p-4"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 sm:gap-2">
+                      {(ch.volumeNumber ?? 1) > 1 || availableVolumes.length > 1 ? (
+                        <span className="rounded-full bg-sky-600 px-2 py-0.5 text-[11px] font-bold text-white">
+                          Vol. {ch.volumeNumber ?? 1}
+                        </span>
+                      ) : null}
                       <span className="rounded-full bg-indigo-600 px-2.5 py-0.5 text-xs font-bold text-white">
-                        Ch. {ch.chapterNumber}
+                        {ch.routeLabel ? ch.routeLabel : `Ch. ${ch.chapterNumber}`}
                       </span>
                       <input
                         type="text"
                         value={ch.title}
                         onChange={(e) => updateChapter(ch.id, { title: e.target.value })}
-                        className="min-w-0 flex-1 rounded-lg bg-transparent px-1 font-display text-sm font-bold text-slate-900 focus:bg-white focus:outline-none"
+                        className="min-w-[140px] flex-1 rounded-lg bg-transparent px-1 font-display text-sm font-bold text-slate-900 focus:bg-white focus:outline-none"
                       />
                       <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700 ring-1 ring-indigo-100">
                         {formatBookChapterBadge(ch)}

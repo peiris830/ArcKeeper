@@ -144,10 +144,13 @@ export type PlotDirection =
 
 export interface BookChapter {
   id: string;
+  volumeNumber?: number;
+  volumeTitle?: string;
   chapterNumber: number;
   title: string;
   format: BookFormat;
   plotDirection: PlotDirection;
+  routeLabel?: string;
   divergenceNote?: string;
   content: string;
   createdAt: string;

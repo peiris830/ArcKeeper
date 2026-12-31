@@ -1,4 +1,5 @@
 import {
+  createId,
   getAffinityTier,
   type BookChapter,
   type BookFormat,
@@ -7,6 +8,8 @@ import {
   type Story,
 } from '../types/story';
 import { generateEpubBlob, type EpubChapterInput } from './epubBuilder';
+
+export type BookGenerationScope = 'single-chapter' | 'whole-book' | 'multi-volume';
 
 export interface BookFormatMeta {
   id: BookFormat;
@@ -116,6 +119,7 @@ export interface CompileBookPromptOptions {
   format: BookFormat;
   plotDirection: PlotDirection;
   chapterNumber: number;
+  volumeNumber?: number;
   chapterGoal?: string;
   spotlightCharacter?: string;
   customDivergence?: string;
@@ -123,18 +127,36 @@ export interface CompileBookPromptOptions {
   includeExistingChaptersContext?: boolean;
 }
 
-export function compileBookAdaptationPrompt(
-  story: Story,
-  episodes: EpisodeRecord[],
-  options: CompileBookPromptOptions
-): string {
-  const formatMeta = BOOK_FORMATS.find((f) => f.id === options.format) ?? BOOK_FORMATS[0];
-  const plotMeta =
-    PLOT_DIRECTIONS.find((p) => p.id === options.plotDirection) ?? PLOT_DIRECTIONS[0];
-  const existingChapters = [...(story.bookChapters ?? [])].sort(
-    (a, b) => a.chapterNumber - b.chapterNumber
-  );
+export interface SeriesPromptPart {
+  partIndex: number;
+  totalParts: number;
+  volumeNumber: number;
+  volumeLabel: string;
+  chapterRangeLabel: string;
+  estOutputWords: number;
+  prompt: string;
+}
 
+export interface CompileSeriesQueueOptions {
+  scope: BookGenerationScope;
+  format: BookFormat;
+  plotDirection: PlotDirection;
+  // Single chapter
+  chapterNumber?: number;
+  // Whole book & multi-volume
+  totalVolumes: number;
+  chaptersPerVolume: number;
+  wordsPerChapter: number;
+  maxWordsPerPrompt?: number; // Auto-splits into sequential prompts when exceeded!
+  includeBranchingPaths: boolean;
+  branchingPaths: string[];
+  spotlightCharacter?: string;
+  customDivergence?: string;
+  chapterGoal?: string;
+  continuityBridge?: string; // User pastes previous Volume/Part handoff summary here
+}
+
+function buildStoryBibleBlock(story: Story, episodes: EpisodeRecord[]): string {
   const castSummary =
     story.characters.length > 0
       ? story.characters
@@ -162,43 +184,8 @@ export function compileBookAdaptationPrompt(
           .join('\n')
       : `- Opening Intro: ${story.blueprint.openingIntro}`;
 
-  const prevChaptersBlock =
-    options.includeExistingChaptersContext && existingChapters.length > 0
-      ? [
-          '',
-          `## PREVIOUSLY DRAFTED BOOK CHAPTERS (${existingChapters.length})`,
-          ...existingChapters.slice(-4).map(
-            (ch) =>
-              `- **Chapter ${ch.chapterNumber}: ${ch.title}** (${ch.format} / ${ch.plotDirection}) — ${ch.content.slice(0, 260).replace(/\s+/g, ' ')}…`
-          ),
-        ].join('\n')
-      : '';
-
-  const lines = [
-    `# ARCKEEPER BOOK & ADAPTATION STUDIO — CHAPTER ${options.chapterNumber}`,
-    '',
-    `> **Assignment:** Write **Chapter ${options.chapterNumber}** of a book adaptation based on **${story.blueprint.title}**.`,
-    `> - **Book Format:** ${formatMeta.label}`,
-    `> - **Plot Direction:** ${plotMeta.label}`,
-    ...(options.spotlightCharacter?.trim()
-      ? [`> - **Spotlight / POV Character:** ${options.spotlightCharacter.trim()}`]
-      : []),
-    ...(options.customDivergence?.trim()
-      ? [`> - **Custom "What-If" Divergence:** ${options.customDivergence.trim()}`]
-      : []),
-    ...(options.chapterGoal?.trim()
-      ? [`> - **Chapter Focus / Beats to Hit:** ${options.chapterGoal.trim()}`]
-      : []),
-    `> - **Target Length:** ~${options.targetWordCount ?? 1800} words`,
-    `> - **Output Language:** ${story.blueprint.outputLanguage || 'English'}`,
-    '',
-    `## 1. FORMAT & STYLE RULES (${formatMeta.label.toUpperCase()})`,
-    formatMeta.styleGuide,
-    '',
-    `## 2. PLOT DIRECTION (${plotMeta.label.toUpperCase()})`,
-    plotMeta.directionGuide,
-    '',
-    `## 3. SOURCE STORY BIBLE`,
+  return [
+    `## SOURCE STORY BIBLE`,
     `- **Title:** ${story.blueprint.title} (${story.blueprint.genre})`,
     `- **Tone:** ${story.blueprint.tone}`,
     `- **Visual Style:** ${story.blueprint.visualStyle}`,
@@ -221,17 +208,383 @@ export function compileBookAdaptationPrompt(
     '',
     `### Canonical Episode Arc`,
     episodesSummary,
+  ].join('\n');
+}
+
+export function compileBookAdaptationPrompt(
+  story: Story,
+  episodes: EpisodeRecord[],
+  options: CompileBookPromptOptions
+): string {
+  const formatMeta = BOOK_FORMATS.find((f) => f.id === options.format) ?? BOOK_FORMATS[0];
+  const plotMeta =
+    PLOT_DIRECTIONS.find((p) => p.id === options.plotDirection) ?? PLOT_DIRECTIONS[0];
+  const existingChapters = [...(story.bookChapters ?? [])].sort(
+    (a, b) => (a.volumeNumber ?? 1) - (b.volumeNumber ?? 1) || a.chapterNumber - b.chapterNumber
+  );
+
+  const prevChaptersBlock =
+    options.includeExistingChaptersContext && existingChapters.length > 0
+      ? [
+          '',
+          `## PREVIOUSLY DRAFTED BOOK CHAPTERS (${existingChapters.length})`,
+          ...existingChapters.slice(-4).map(
+            (ch) =>
+              `- **${ch.volumeNumber ? `Vol. ${ch.volumeNumber} · ` : ''}Chapter ${ch.chapterNumber}: ${ch.title}** (${ch.format} / ${ch.plotDirection}) — ${ch.content
+                .slice(0, 260)
+                .replace(/\s+/g, ' ')}…`
+          ),
+        ].join('\n')
+      : '';
+
+  const lines = [
+    `# ARCKEEPER BOOK & ADAPTATION STUDIO — ${
+      options.volumeNumber ? `VOLUME ${options.volumeNumber} · ` : ''
+    }CHAPTER ${options.chapterNumber}`,
+    '',
+    `> **Assignment:** Write **Chapter ${options.chapterNumber}** of a book adaptation based on **${story.blueprint.title}**.`,
+    `> - **Book Format:** ${formatMeta.label}`,
+    `> - **Plot Direction:** ${plotMeta.label}`,
+    ...(options.spotlightCharacter?.trim()
+      ? [`> - **Spotlight / POV Character:** ${options.spotlightCharacter.trim()}`]
+      : []),
+    ...(options.customDivergence?.trim()
+      ? [`> - **Custom "What-If" Divergence:** ${options.customDivergence.trim()}`]
+      : []),
+    ...(options.chapterGoal?.trim()
+      ? [`> - **Chapter Focus / Beats to Hit:** ${options.chapterGoal.trim()}`]
+      : []),
+    `> - **Target Length:** ~${options.targetWordCount ?? 1800} words`,
+    `> - **Output Language:** ${story.blueprint.outputLanguage || 'English'}`,
+    '',
+    `## 1. FORMAT & STYLE RULES (${formatMeta.label.toUpperCase()})`,
+    formatMeta.styleGuide,
+    '',
+    `## 2. PLOT DIRECTION (${plotMeta.label.toUpperCase()})`,
+    plotMeta.directionGuide,
+    '',
+    buildStoryBibleBlock(story, episodes),
     prevChaptersBlock,
     '',
     `---`,
-    `**OUTPUT INSTRUCTION:** Begin directly with a compelling **Chapter ${options.chapterNumber} Title** and deliver the complete, publication-ready chapter in **${formatMeta.label}** format following the **${plotMeta.label}** direction. *(If connected to ArcKeeper MCP, call \`save_book_chapter\` with \`storyId: "${story.id}"\` after drafting!)*`,
+    `**OUTPUT INSTRUCTION:** Begin directly with \`## Chapter ${options.chapterNumber}: <Compelling Title>\` and deliver the complete, publication-ready chapter in **${formatMeta.label}** format following the **${plotMeta.label}** direction. *(If connected to ArcKeeper MCP, call \`save_book_chapter\` with \`storyId: "${story.id}"\` after drafting!)*`,
   ];
 
   return lines.filter((l) => l !== undefined).join('\n');
 }
 
+function getVolumeArcRole(vol: number, total: number): string {
+  if (total === 1) {
+    return 'Complete Standalone Book Arc (Opening Hook → Rising Trials → Midpoint Turn → Climax → Earned Resolution & Epilogue)';
+  }
+  if (vol === 1) {
+    return 'Volume 1: Awakening, World Immersion, Cast Chemistry, First Major Confrontation & Series Hook';
+  }
+  if (vol === total) {
+    return `Final Volume (Volume ${vol} of ${total}): Convergence of All Mysteries, Final Climax, Character Payoffs & Complete Series Finale`;
+  }
+  if (vol === 2 && total >= 3) {
+    return `Volume ${vol} of ${total}: Escalation, Hidden Secrets Surfaced, Faction Intrigues & Major Turning Point`;
+  }
+  return `Volume ${vol} of ${total}: Deepening Consequences, All-Is-Lost Ordeal & Setup for the Final Convergence`;
+}
+
+/**
+ * Generates an ordered Prompt Queue for:
+ * - Single Chapter (1 prompt)
+ * - Whole Finished Book (auto-chunked into safe Part 1 / Part 2 / ... prompts if total words exceed chat output limit!)
+ * - Multi-Volume Series (clean Volume-by-Volume and Part-by-Part prompts with Continuity Handoff blocks + optional Branching Paths/Endings!)
+ */
+export function compileBookPromptQueue(
+  story: Story,
+  episodes: EpisodeRecord[],
+  options: CompileSeriesQueueOptions
+): SeriesPromptPart[] {
+  if (options.scope === 'single-chapter') {
+    const chNum = Math.max(1, options.chapterNumber ?? 1);
+    const prompt = compileBookAdaptationPrompt(story, episodes, {
+      format: options.format,
+      plotDirection: options.plotDirection,
+      chapterNumber: chNum,
+      spotlightCharacter: options.spotlightCharacter,
+      customDivergence: options.customDivergence,
+      chapterGoal: options.chapterGoal,
+      targetWordCount: options.wordsPerChapter,
+      includeExistingChaptersContext: true,
+    });
+    return [
+      {
+        partIndex: 1,
+        totalParts: 1,
+        volumeNumber: 1,
+        volumeLabel: `Chapter ${chNum}`,
+        chapterRangeLabel: `Chapter ${chNum}`,
+        estOutputWords: options.wordsPerChapter,
+        prompt,
+      },
+    ];
+  }
+
+  const formatMeta = BOOK_FORMATS.find((f) => f.id === options.format) ?? BOOK_FORMATS[0];
+  const plotMeta =
+    PLOT_DIRECTIONS.find((p) => p.id === options.plotDirection) ?? PLOT_DIRECTIONS[0];
+
+  const totalVolumes = options.scope === 'whole-book' ? 1 : Math.max(2, Math.min(6, options.totalVolumes));
+  const chaptersPerVolume = Math.max(2, Math.min(12, options.chaptersPerVolume));
+  const wordsPerChapter = Math.max(600, options.wordsPerChapter);
+  // Safe single-reply output budget so Gemini / Claude never truncate mid-chapter
+  const safeMaxWordsPerReply = options.maxWordsPerPrompt ?? 3800;
+  const chaptersPerChunk = Math.max(1, Math.floor(safeMaxWordsPerReply / wordsPerChapter));
+
+  const storyBible = buildStoryBibleBlock(story, episodes);
+  const activePaths = options.includeBranchingPaths
+    ? options.branchingPaths.map((p) => p.trim()).filter(Boolean)
+    : [];
+
+  interface ChunkPlan {
+    volumeNumber: number;
+    startChapter: number;
+    endChapter: number;
+    isFirstInVolume: boolean;
+    isLastInVolume: boolean;
+    isFinalOverall: boolean;
+  }
+
+  const plans: ChunkPlan[] = [];
+  for (let vol = 1; vol <= totalVolumes; vol++) {
+    for (let start = 1; start <= chaptersPerVolume; start += chaptersPerChunk) {
+      const end = Math.min(chaptersPerVolume, start + chaptersPerChunk - 1);
+      plans.push({
+        volumeNumber: vol,
+        startChapter: start,
+        endChapter: end,
+        isFirstInVolume: start === 1,
+        isLastInVolume: end === chaptersPerVolume,
+        isFinalOverall: vol === totalVolumes && end === chaptersPerVolume,
+      });
+    }
+  }
+
+  const totalParts = plans.length;
+
+  return plans.map((plan, idx) => {
+    const partIndex = idx + 1;
+    const volRole = getVolumeArcRole(plan.volumeNumber, totalVolumes);
+    const chapterRangeLabel =
+      plan.startChapter === plan.endChapter
+        ? `Chapter ${plan.startChapter}`
+        : `Chapters ${plan.startChapter}–${plan.endChapter}`;
+    const volumeLabel =
+      totalVolumes === 1
+        ? totalParts === 1
+          ? 'Complete Finished Book'
+          : `Complete Book · Part ${partIndex}/${totalParts}`
+        : `Volume ${plan.volumeNumber}${
+            chaptersPerChunk < chaptersPerVolume ? ` · ${chapterRangeLabel}` : ''
+          }`;
+
+    const estOutputWords = (plan.endChapter - plan.startChapter + 1) * wordsPerChapter;
+
+    const pathsBlock =
+      activePaths.length > 0
+        ? [
+            '',
+            `## BRANCHING PATHS & ALTERNATE ENDINGS`,
+            plan.isFinalOverall
+              ? `This is the **FINALE** prompt! After completing the main climax, write dedicated, distinct **Alternate Path / Ending Sections** using \`## Path A: ...\`, \`## Path B: ...\` headers for EVERY route below:`
+              : `Foreshadow the divergence points for these planned story routes (the full alternate endings will pay off in the Finale prompt):`,
+            ...activePaths.map((p, i) => `${i + 1}. **Path ${String.fromCharCode(65 + i)}:** ${p}`),
+          ].join('\n')
+        : '';
+
+    const bridgeBlock =
+      partIndex > 1
+        ? [
+            '',
+            `## CONTINUITY BRIDGE FROM PREVIOUS PART / VOLUME`,
+            options.continuityBridge?.trim()
+              ? options.continuityBridge.trim()
+              : `*(Paste the [CONTINUITY HANDOFF] summary printed at the end of Part ${partIndex - 1} here if starting in a fresh chat; if continuing in the same chat thread, pick up seamlessly right after the last line!)*`,
+          ].join('\n')
+        : '';
+
+    const handoffInstruction = !plan.isFinalOverall
+      ? `\n\n**MANDATORY HANDOFF FOOTER (FOR MULTI-PART / MULTI-VOLUME CONTINUITY):** At the very end of your reply, append a concise 1-paragraph \`[CONTINUITY HANDOFF — END OF PART ${partIndex}/${totalParts}]\` summarizing exact character locations, affinity changes, revealed secrets, and the immediate hook so the next prompt can continue seamlessly even in a brand-new chat!`
+      : `\n\n**FINALE INSTRUCTION:** Bring the entire story to a resonant, completely finished conclusion${
+          activePaths.length > 0
+            ? ' — including EVERY requested Alternate Path / Ending cleanly separated with `## Path ...` headers!'
+            : ' with an earned Epilogue!'
+        }`;
+
+    const prompt = [
+      `# ARCKEEPER ${
+        totalVolumes > 1
+          ? `MULTI-VOLUME SERIES (${totalVolumes} VOLUMES)`
+          : 'COMPLETE FINISHED BOOK'
+      } — PROMPT ${partIndex} OF ${totalParts}`,
+      '',
+      `> **Current Deliverable:** **${volumeLabel}** (${chapterRangeLabel} of ${chaptersPerVolume} in Volume ${plan.volumeNumber})`,
+      `> - **Volume Arc Role:** ${volRole}`,
+      `> - **Book Format:** ${formatMeta.label}`,
+      `> - **Plot Direction:** ${plotMeta.label}`,
+      `> - **Target Length for This Reply:** ~${estOutputWords.toLocaleString()} words (~${wordsPerChapter.toLocaleString()} words per chapter — do NOT rush or summarize chapters!)`,
+      `> - **Output Language:** ${story.blueprint.outputLanguage || 'English'}`,
+      ...(options.spotlightCharacter?.trim()
+        ? [`> - **Spotlight / POV Character:** ${options.spotlightCharacter.trim()}`]
+        : []),
+      ...(options.customDivergence?.trim()
+        ? [`> - **Custom "What-If" Divergence:** ${options.customDivergence.trim()}`]
+        : []),
+      ...(options.chapterGoal?.trim()
+        ? [`> - **Series / Volume Direction Notes:** ${options.chapterGoal.trim()}`]
+        : []),
+      '',
+      `## FORMAT & STYLE RULES (${formatMeta.label.toUpperCase()})`,
+      formatMeta.styleGuide,
+      '',
+      `## PLOT DIRECTION (${plotMeta.label.toUpperCase()})`,
+      plotMeta.directionGuide,
+      pathsBlock,
+      '',
+      storyBible,
+      bridgeBlock,
+      '',
+      `---`,
+      `**FORMATTING FOR 1-CLICK ARCKEEPER IMPORT:** Start every chapter with a clear Markdown heading \`## Chapter N: Chapter Title\` (and \`## Path A: ...\` for alternate endings) so ArcKeeper’s Bulk Chapter Importer splits and formats every chapter automatically into EPUB/PDF! *(If connected to ArcKeeper MCP, call \`save_book_chapter\` for each completed chapter with \`storyId: "${story.id}"\` and \`volumeNumber: ${plan.volumeNumber}\`.)*${handoffInstruction}`,
+    ]
+      .filter((line) => line !== undefined)
+      .join('\n');
+
+    return {
+      partIndex,
+      totalParts,
+      volumeNumber: plan.volumeNumber,
+      volumeLabel,
+      chapterRangeLabel,
+      estOutputWords,
+      prompt,
+    };
+  });
+}
+
+/**
+ * Smart multi-chapter parser: splits a pasted AI reply containing multiple chapters
+ * (e.g. `## Chapter 1: ...`, `## Chapter 2: ...`, `## Path B: ...`, `## Epilogue: ...`)
+ * into individual BookChapter records in 1 click!
+ */
+export function parseBulkChaptersFromText(
+  rawText: string,
+  defaults: {
+    volumeNumber: number;
+    volumeTitle?: string;
+    startingChapterNumber: number;
+    format: BookFormat;
+    plotDirection: PlotDirection;
+    divergenceNote?: string;
+  }
+): BookChapter[] {
+  const cleaned = rawText
+    .replace(/\r\n/g, '\n')
+    // Strip trailing [CONTINUITY HANDOFF...] block if user copied the whole message
+    .replace(/\n*\[CONTINUITY HANDOFF[\s\S]*$/i, '')
+    .trim();
+
+  if (!cleaned) return [];
+
+  const now = new Date().toISOString();
+
+  // Match Markdown headings like `## Chapter 1: Title`, `# Chapter 2 - Title`, `## Prologue`, `## Epilogue`, `## Path A: ...`, `## Route B: ...`, `## Ending 2: ...`
+  const headingRegex =
+    /^#{1,3}\s+(?:(?:Volume\s+\d+\s*[-:·]\s*)?(?:Chapter\s+(\d+)|Prologue|Epilogue|Interlude|Path\s+[A-Z0-9]+|Route\s+[A-Z0-9]+|Ending\s+[A-Z0-9]+|Alternate\s+Ending[^\n]*))\s*[:\-—–]?\s*(.*)$/gim;
+
+  const matches: {
+    index: number;
+    fullMatch: string;
+    explicitNum?: number;
+    rawHeading: string;
+    routeLabel?: string;
+  }[] = [];
+
+  let m: RegExpExecArray | null;
+  while ((m = headingRegex.exec(cleaned)) !== null) {
+    const rawLine = m[0].replace(/^#{1,3}\s+/, '').trim();
+    const explicitNum = m[1] ? Number(m[1]) : undefined;
+    const isRoute = /^(Path|Route|Ending|Alternate\s+Ending)/i.test(rawLine);
+    matches.push({
+      index: m.index,
+      fullMatch: m[0],
+      explicitNum,
+      rawHeading: rawLine,
+      routeLabel: isRoute ? rawLine.split(/[:\-—–]/)[0].trim() : undefined,
+    });
+  }
+
+  // Fallback: single chapter if no multiple headings found
+  if (matches.length <= 1) {
+    const first = matches[0];
+    const body = first
+      ? cleaned.slice(first.index + first.fullMatch.length).trim()
+      : cleaned;
+    const title = first
+      ? first.rawHeading.replace(/^Chapter\s+\d+\s*[:\-—–]?\s*/i, '').trim() || first.rawHeading
+      : `Chapter ${defaults.startingChapterNumber}`;
+    return [
+      {
+        id: createId('ch'),
+        volumeNumber: defaults.volumeNumber,
+        volumeTitle: defaults.volumeTitle,
+        chapterNumber: first?.explicitNum ?? defaults.startingChapterNumber,
+        title,
+        format: defaults.format,
+        plotDirection: defaults.plotDirection,
+        routeLabel: first?.routeLabel,
+        divergenceNote: defaults.divergenceNote,
+        content: body || cleaned,
+        createdAt: now,
+        updatedAt: now,
+      },
+    ];
+  }
+
+  let nextNum = defaults.startingChapterNumber;
+  const chapters: BookChapter[] = [];
+
+  for (let i = 0; i < matches.length; i++) {
+    const cur = matches[i];
+    const next = matches[i + 1];
+    const bodyStart = cur.index + cur.fullMatch.length;
+    const bodyEnd = next ? next.index : cleaned.length;
+    const body = cleaned.slice(bodyStart, bodyEnd).trim();
+    if (!body) continue;
+
+    const chNum = cur.explicitNum ?? nextNum;
+    nextNum = Math.max(nextNum + 1, chNum + 1);
+
+    const cleanTitle =
+      cur.rawHeading.replace(/^Chapter\s+\d+\s*[:\-—–]?\s*/i, '').trim() || cur.rawHeading;
+
+    chapters.push({
+      id: createId('ch'),
+      volumeNumber: defaults.volumeNumber,
+      volumeTitle: defaults.volumeTitle,
+      chapterNumber: chNum,
+      title: cleanTitle,
+      format: defaults.format,
+      plotDirection: defaults.plotDirection,
+      routeLabel: cur.routeLabel,
+      divergenceNote: defaults.divergenceNote,
+      content: body,
+      createdAt: now,
+      updatedAt: now,
+    });
+  }
+
+  return chapters;
+}
+
 export interface ExportBookOptions {
   source: 'chapters' | 'episodes' | 'both';
+  volumeFilter?: 'all' | number;
   authorName?: string;
   includeCastAppendix: boolean;
   includeCodexAppendix: boolean;
@@ -243,9 +596,14 @@ function buildBookChaptersForExport(
   options: ExportBookOptions
 ): EpubChapterInput[] {
   const result: EpubChapterInput[] = [];
-  const bookChapters = [...(story.bookChapters ?? [])].sort(
-    (a, b) => a.chapterNumber - b.chapterNumber
+  const allBookChapters = [...(story.bookChapters ?? [])].sort(
+    (a, b) => (a.volumeNumber ?? 1) - (b.volumeNumber ?? 1) || a.chapterNumber - b.chapterNumber
   );
+  const bookChapters =
+    options.volumeFilter && options.volumeFilter !== 'all'
+      ? allBookChapters.filter((c) => (c.volumeNumber ?? 1) === options.volumeFilter)
+      : allBookChapters;
+
   const sortedEps = [...episodes].sort((a, b) => a.episodeNumber - b.episodeNumber);
 
   const useChapters =
@@ -256,12 +614,17 @@ function buildBookChaptersForExport(
     (options.source === 'chapters' && bookChapters.length === 0);
 
   if (useChapters) {
+    const distinctVolumes = new Set(bookChapters.map((c) => c.volumeNumber ?? 1));
+    const showVolPrefix = distinctVolumes.size > 1;
+
     for (const ch of bookChapters) {
       const fLabel = BOOK_FORMATS.find((f) => f.id === ch.format)?.label ?? ch.format;
       const pLabel = PLOT_DIRECTIONS.find((p) => p.id === ch.plotDirection)?.label ?? ch.plotDirection;
+      const volPrefix = showVolPrefix ? `Vol. ${ch.volumeNumber ?? 1} · ` : '';
+      const headingPrefix = ch.routeLabel ? `${ch.routeLabel}: ` : `Chapter ${ch.chapterNumber}: `;
       result.push({
         id: ch.id,
-        title: `Chapter ${ch.chapterNumber}: ${ch.title}`,
+        title: `${volPrefix}${headingPrefix}${ch.title}`,
         subtitle: `${fLabel} · ${pLabel}${ch.divergenceNote ? ` — ${ch.divergenceNote}` : ''}`,
         bodyText: ch.content,
       });
@@ -352,13 +715,13 @@ function buildBookChaptersForExport(
   return result;
 }
 
-function safeFileSlug(title: string): string {
-  return (
+function safeFileSlug(title: string, volumeFilter?: 'all' | number): string {
+  const base =
     title
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-|-$/g, '') || 'arckeeper-book'
-  );
+      .replace(/^-|-$/g, '') || 'arckeeper-book';
+  return volumeFilter && volumeFilter !== 'all' ? `${base}-vol${volumeFilter}` : base;
 }
 
 function triggerDownload(blob: Blob, filename: string): void {
@@ -378,16 +741,20 @@ export function exportBookAsEpub(
   options: ExportBookOptions
 ): void {
   const chapters = buildBookChaptersForExport(story, episodes, options);
+  const volSuffix =
+    options.volumeFilter && options.volumeFilter !== 'all'
+      ? ` — Volume ${options.volumeFilter}`
+      : '';
   const blob = generateEpubBlob({
-    identifier: `urn:arckeeper:${story.id}`,
-    title: story.blueprint.title,
+    identifier: `urn:arckeeper:${story.id}${volSuffix ? `:v${options.volumeFilter}` : ''}`,
+    title: `${story.blueprint.title}${volSuffix}`,
     subtitle: story.blueprint.genre,
     author: options.authorName?.trim() || `${story.protagonist.name} / ArcKeeper Studio`,
     language: 'en',
     description: story.blueprint.premise,
     chapters,
   });
-  triggerDownload(blob, `${safeFileSlug(story.blueprint.title)}.epub`);
+  triggerDownload(blob, `${safeFileSlug(story.blueprint.title, options.volumeFilter)}.epub`);
 }
 
 export function exportBookAsMarkdown(
@@ -396,8 +763,12 @@ export function exportBookAsMarkdown(
   options: ExportBookOptions
 ): void {
   const chapters = buildBookChaptersForExport(story, episodes, options);
+  const volSuffix =
+    options.volumeFilter && options.volumeFilter !== 'all'
+      ? ` — Volume ${options.volumeFilter}`
+      : '';
   const md = [
-    `# ${story.blueprint.title}`,
+    `# ${story.blueprint.title}${volSuffix}`,
     `*${story.blueprint.genre}*`,
     '',
     `> ${story.blueprint.premise}`,
@@ -415,7 +786,7 @@ export function exportBookAsMarkdown(
   ].join('\n');
 
   const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
-  triggerDownload(blob, `${safeFileSlug(story.blueprint.title)}.md`);
+  triggerDownload(blob, `${safeFileSlug(story.blueprint.title, options.volumeFilter)}.md`);
 }
 
 function escapeHtml(str: string): string {
@@ -452,6 +823,11 @@ function buildStandaloneBookHtml(
   autoPrint: boolean
 ): string {
   const chapters = buildBookChaptersForExport(story, episodes, options);
+  const volSuffix =
+    options.volumeFilter && options.volumeFilter !== 'all'
+      ? ` — Volume ${options.volumeFilter}`
+      : '';
+  const fullTitle = `${story.blueprint.title}${volSuffix}`;
   const tocLinks = chapters
     .map((c, idx) => `<li><a href="#ch-${idx + 1}">${escapeHtml(c.title)}</a></li>`)
     .join('\n');
@@ -472,7 +848,7 @@ function buildStandaloneBookHtml(
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>${escapeHtml(story.blueprint.title)} — ArcKeeper Book</title>
+  <title>${escapeHtml(fullTitle)} — ArcKeeper Book</title>
   <style>
     :root { --bg: #faf9f6; --card: #ffffff; --ink: #1e293b; --muted: #64748b; --accent: #4f46e5; --border: #e7e5e4; }
     body.sepia { --bg: #f5efe2; --card: #fffdf8; --border: #e6dac4; }
@@ -505,7 +881,7 @@ function buildStandaloneBookHtml(
 </head>
 <body>
   <div class="toolbar">
-    <strong>${escapeHtml(story.blueprint.title)}</strong>
+    <strong>${escapeHtml(fullTitle)}</strong>
     <div>
       <button onclick="document.body.className=''">Light</button>
       <button onclick="document.body.className='sepia'">Parchment</button>
@@ -516,7 +892,7 @@ function buildStandaloneBookHtml(
   <main class="book">
     <header class="cover">
       <div class="genre">${escapeHtml(story.blueprint.genre)}</div>
-      <h1>${escapeHtml(story.blueprint.title)}</h1>
+      <h1>${escapeHtml(fullTitle)}</h1>
       <p class="premise">${escapeHtml(story.blueprint.premise)}</p>
     </header>
     <nav class="toc">
@@ -537,7 +913,7 @@ export function exportBookAsHtml(
 ): void {
   const html = buildStandaloneBookHtml(story, episodes, options, false);
   const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
-  triggerDownload(blob, `${safeFileSlug(story.blueprint.title)}-book.html`);
+  triggerDownload(blob, `${safeFileSlug(story.blueprint.title, options.volumeFilter)}-book.html`);
 }
 
 export function openPrintableBookPdf(
@@ -548,7 +924,6 @@ export function openPrintableBookPdf(
   const html = buildStandaloneBookHtml(story, episodes, options, true);
   const win = window.open('', '_blank');
   if (!win) {
-    // Fallback to downloading HTML if popup blocked
     exportBookAsHtml(story, episodes, options);
     return;
   }
