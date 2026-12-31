@@ -12,6 +12,7 @@ import {
   FileText,
   GitBranch,
   Image,
+  ImagePlus,
   Layers,
   Plus,
   Printer,
@@ -55,6 +56,11 @@ interface BookStudioTabProps {
   story: Story;
   episodes: EpisodeRecord[];
   chapters: BookChapter[];
+  resolveMediaSrc?: (ref?: string | null) => string | null;
+  onUploadCover?: (file: File) => Promise<void>;
+  onRemoveCover?: () => Promise<void>;
+  onUploadChapterIllustration?: (chapter: BookChapter, file: File) => Promise<void>;
+  onRemoveChapterIllustration?: (chapter: BookChapter) => Promise<void>;
   onSaveChapter: (chapter: BookChapter) => Promise<void>;
   onDeleteChapter: (chapterId: string) => Promise<void>;
 }
@@ -63,6 +69,11 @@ export function BookStudioTab({
   story,
   episodes,
   chapters,
+  resolveMediaSrc,
+  onUploadCover,
+  onRemoveCover,
+  onUploadChapterIllustration,
+  onRemoveChapterIllustration,
   onSaveChapter,
   onDeleteChapter,
 }: BookStudioTabProps) {
@@ -835,15 +846,70 @@ export function BookStudioTab({
                   Include World Codex Glossary Appendix
                 </label>
               </div>
+
+              {/* Embedded Book Cover Art Picker */}
+              {onUploadCover && (() => {
+                const coverSrc = resolveMediaSrc?.(story.blueprint.coverImageUrl) ?? null;
+                return (
+                  <div className="flex items-center justify-between gap-3 rounded-xl border border-stone-200 bg-white p-2.5">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      {coverSrc ? (
+                        <img
+                          src={coverSrc}
+                          alt="Book Cover"
+                          className="h-14 w-10 shrink-0 rounded-lg border border-stone-200 object-cover"
+                        />
+                      ) : (
+                        <div className="flex h-14 w-10 shrink-0 items-center justify-center rounded-lg border border-dashed border-stone-300 bg-[#FAF9F6] text-slate-400">
+                          <Image className="h-4 w-4" />
+                        </div>
+                      )}
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-slate-800">
+                          Book Cover Art {coverSrc ? '✓' : '(Optional)'}
+                        </div>
+                        <div className="text-[10px] text-slate-500">
+                          Auto-embeds into .EPUB, Web Book &amp; PDF
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <label className="cursor-pointer rounded-lg bg-indigo-50 px-2.5 py-1.5 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100">
+                        {coverSrc ? 'Change' : 'Upload'}
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            if (f) void onUploadCover(f);
+                            e.target.value = '';
+                          }}
+                        />
+                      </label>
+                      {coverSrc && onRemoveCover && (
+                        <button
+                          type="button"
+                          onClick={() => void onRemoveCover()}
+                          className="rounded-lg p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                          title="Remove cover"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
 
             {/* 4 Format Export Buttons */}
             <div className="grid gap-2.5 sm:grid-cols-2">
               <button
                 type="button"
-                onClick={() => {
-                  exportBookAsEpub(story, episodes, currentExportOptions);
-                  notifyExport('Downloaded .epub e-book!');
+                onClick={async () => {
+                  await exportBookAsEpub(story, episodes, currentExportOptions);
+                  notifyExport('Downloaded .epub e-book with embedded art!');
                 }}
                 className="group flex flex-col items-start gap-1 rounded-2xl border border-indigo-200 bg-indigo-50/70 p-3.5 text-left transition hover:bg-indigo-600 hover:text-white"
               >
@@ -858,9 +924,9 @@ export function BookStudioTab({
 
               <button
                 type="button"
-                onClick={() => {
-                  openPrintableBookPdf(story, episodes, currentExportOptions);
-                  notifyExport('Opened printable light-novel PDF view.');
+                onClick={async () => {
+                  await openPrintableBookPdf(story, episodes, currentExportOptions);
+                  notifyExport('Opened printable illustrated light-novel PDF view.');
                 }}
                 className="group flex flex-col items-start gap-1 rounded-2xl border border-sky-200 bg-sky-50/70 p-3.5 text-left transition hover:bg-sky-600 hover:text-white"
               >
@@ -875,9 +941,9 @@ export function BookStudioTab({
 
               <button
                 type="button"
-                onClick={() => {
-                  exportBookAsHtml(story, episodes, currentExportOptions);
-                  notifyExport('Downloaded standalone HTML Web Book!');
+                onClick={async () => {
+                  await exportBookAsHtml(story, episodes, currentExportOptions);
+                  notifyExport('Downloaded standalone illustrated HTML Web Book!');
                 }}
                 className="flex flex-col items-start gap-1 rounded-2xl border border-stone-200 bg-[#FAF9F6] p-3.5 text-left transition hover:border-indigo-300 hover:bg-white"
               >
@@ -1049,6 +1115,25 @@ export function BookStudioTab({
                       </span>
                     </div>
                     <div className="flex items-center gap-1.5">
+                      {onUploadChapterIllustration && (
+                        <label
+                          title="Attach Light-Novel illustration plate (auto-embeds in EPUB & HTML)"
+                          className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-stone-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-indigo-700 transition hover:border-indigo-300 hover:bg-indigo-50"
+                        >
+                          <ImagePlus className="h-3.5 w-3.5" />
+                          <span>{ch.illustrationUrl ? 'Change Art' : 'Add Art'}</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={(e) => {
+                              const f = e.target.files?.[0];
+                              if (f) void onUploadChapterIllustration(ch, f);
+                              e.target.value = '';
+                            }}
+                          />
+                        </label>
+                      )}
                       <button
                         type="button"
                         onClick={() => setProofreadChapterId(isInspecting ? null : ch.id)}
@@ -1070,6 +1155,42 @@ export function BookStudioTab({
                       </button>
                     </div>
                   </div>
+
+                  {(() => {
+                    const chImg = resolveMediaSrc?.(ch.illustrationUrl);
+                    return chImg ? (
+                      <div className="mt-2.5 flex flex-col gap-2.5 rounded-xl border border-indigo-100 bg-white p-2.5 sm:flex-row sm:items-center">
+                        <img
+                          src={chImg}
+                          alt={ch.illustrationCaption || ch.title}
+                          className="h-24 w-36 shrink-0 rounded-lg border border-stone-200 object-cover"
+                        />
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="text-[10px] font-bold uppercase text-indigo-700">
+                            Embedded Chapter Illustration Plate (EPUB / HTML / PDF)
+                          </div>
+                          <input
+                            type="text"
+                            value={ch.illustrationCaption ?? ''}
+                            onChange={(e) =>
+                              updateChapter(ch, { illustrationCaption: e.target.value })
+                            }
+                            placeholder="Optional caption below illustration..."
+                            className="w-full rounded-lg border border-stone-200 bg-[#FAF9F6] px-2.5 py-1 text-xs text-slate-700 focus:bg-white focus:outline-none"
+                          />
+                        </div>
+                        {onRemoveChapterIllustration && (
+                          <button
+                            type="button"
+                            onClick={() => void onRemoveChapterIllustration(ch)}
+                            className="self-start rounded-lg px-2 py-1 text-[11px] font-semibold text-rose-600 hover:bg-rose-50"
+                          >
+                            Remove
+                          </button>
+                        )}
+                      </div>
+                    ) : null;
+                  })()}
 
                   {ch.divergenceNote && (
                     <div className="mt-1.5 text-[11px] font-medium text-sky-700">

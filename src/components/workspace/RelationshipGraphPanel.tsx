@@ -18,6 +18,7 @@ import {
 
 interface RelationshipGraphPanelProps {
   story: Story;
+  resolveMediaSrc?: (ref?: string | null) => string | null;
   onUpdateCharacter: (id: string, patch: Partial<CharacterRelation>) => void;
   onUpdateFaction: (id: string, patch: Partial<FactionReputation>) => void;
   onJumpToCharacterCards: () => void;
@@ -58,6 +59,7 @@ function getNodeFill(affinity: number): string {
 
 export function RelationshipGraphPanel({
   story,
+  resolveMediaSrc,
   onUpdateCharacter,
   onUpdateFaction,
   onJumpToCharacterCards,
@@ -495,6 +497,9 @@ export function RelationshipGraphPanel({
               {charNodes.map((node) => {
                 const edgeStyle = getEdgeStroke(node.score);
                 const isSel = selected?.kind === 'character' && selected.id === node.id;
+                const charObj = story.characters.find((c) => c.id === node.id);
+                const portraitSrc = resolveMediaSrc?.(charObj?.avatarUrl) ?? null;
+                const clipId = `clip-char-${node.id}`;
                 return (
                   <g
                     key={`node-${node.id}`}
@@ -505,6 +510,13 @@ export function RelationshipGraphPanel({
                       setRevealSecret(false);
                     }}
                   >
+                    {portraitSrc && (
+                      <defs>
+                        <clipPath id={clipId}>
+                          <circle cx={0} cy={0} r={24} />
+                        </clipPath>
+                      </defs>
+                    )}
                     {isSel && (
                       <circle
                         r={33}
@@ -521,16 +533,28 @@ export function RelationshipGraphPanel({
                       stroke={edgeStyle.color}
                       strokeWidth={isSel ? 3 : 2}
                     />
-                    <text
-                      x={0}
-                      y={4}
-                      textAnchor="middle"
-                      fontSize="12"
-                      fontWeight="800"
-                      fill="#0f172a"
-                    >
-                      {initials(node.label)}
-                    </text>
+                    {portraitSrc ? (
+                      <image
+                        href={portraitSrc}
+                        x={-24}
+                        y={-24}
+                        width={48}
+                        height={48}
+                        preserveAspectRatio="xMidYMid slice"
+                        clipPath={`url(#${clipId})`}
+                      />
+                    ) : (
+                      <text
+                        x={0}
+                        y={4}
+                        textAnchor="middle"
+                        fontSize="12"
+                        fontWeight="800"
+                        fill="#0f172a"
+                      >
+                        {initials(node.label)}
+                      </text>
+                    )}
                     {node.hasSecret && (
                       <g transform="translate(18, -18)">
                         <circle r={8} fill="#f59e0b" stroke="#ffffff" strokeWidth="1.5" />

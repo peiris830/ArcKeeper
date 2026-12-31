@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
+import { useStoryMedia } from '../../hooks/useStoryMedia';
 import { useStoryWorkspace } from '../../hooks/useStoryWorkspace';
 import type { BookChapter, Story } from '../../types/story';
 import type { WorkspaceQuickAction, WorkspaceTabId } from '../modals/CommandPaletteModal';
@@ -76,6 +77,8 @@ export function StoryWorkspace({
     deleteSnapshot,
     branchFromSnapshot,
   } = useStoryWorkspace(storyId);
+
+  const media = useStoryMedia(storyId);
 
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('overview');
   const [showPromptModal, setShowPromptModal] = useState(false);
@@ -317,13 +320,60 @@ export function StoryWorkspace({
       {/* Active Tab Content */}
       {activeTab === 'overview' && <OverviewTab story={story} onChange={updateStory} />}
       {activeTab === 'character' && <CharacterHudTab story={story} onChange={updateStory} />}
-      {activeTab === 'codex' && <CodexRelationsTab story={story} onChange={updateStory} />}
+      {activeTab === 'codex' && (
+        <CodexRelationsTab
+          story={story}
+          onChange={updateStory}
+          resolveMediaSrc={media.resolveSrc}
+          onUploadPortrait={async (charId, file) => {
+            const { ref } = await media.uploadMedia(file, 'portrait', charId, 'Character Portrait');
+            updateStory((prev) => ({
+              ...prev,
+              characters: prev.characters.map((c) =>
+                c.id === charId ? { ...c, avatarUrl: ref } : c
+              ),
+            }));
+            notify('Saved character portrait to local art vault!');
+          }}
+          onRemovePortrait={async (charId, oldRef) => {
+            await media.removeMedia(oldRef);
+            updateStory((prev) => ({
+              ...prev,
+              characters: prev.characters.map((c) =>
+                c.id === charId ? { ...c, avatarUrl: undefined } : c
+              ),
+            }));
+          }}
+        />
+      )}
       {activeTab === 'episodes' && (
         <EpisodesTab
           story={story}
           allStories={allStories}
           episodes={episodes}
           snapshots={snapshots}
+          mediaAssets={media.assets}
+          resolveMediaSrc={media.resolveSrc}
+          onUploadSceneAsset={async (file) => {
+            await media.uploadMedia(file, 'scene');
+            notify('Added scene art to local browser vault!');
+          }}
+          onUploadEpisodeImage={async (ep, file) => {
+            const { ref } = await media.uploadMedia(file, 'scene', ep.id, `Ep. ${ep.episodeNumber}: ${ep.title}`);
+            await saveEpisode({ ...ep, sceneImageUrl: ref });
+            notify(`Attached scene illustration to Episode ${ep.episodeNumber}!`);
+          }}
+          onDeleteMediaAsset={async (assetId) => {
+            await media.removeMedia(assetId);
+            notify('Removed image from local vault.');
+          }}
+          onSetStoryCover={(vaultRef) => {
+            updateStory((prev) => ({
+              ...prev,
+              blueprint: { ...prev.blueprint, coverImageUrl: vaultRef },
+            }));
+            notify('Updated Story & Book Cover art!');
+          }}
           onOpenStory={onOpenStory}
           onSaveEpisode={saveEpisode}
           onDeleteEpisode={deleteEpisode}
@@ -348,6 +398,45 @@ export function StoryWorkspace({
           story={story}
           episodes={episodes}
           chapters={chapters}
+          resolveMediaSrc={media.resolveSrc}
+          onUploadCover={async (file) => {
+            const { ref } = await media.uploadMedia(file, 'cover', story.id, `${story.blueprint.title} Cover`);
+            updateStory((prev) => ({
+              ...prev,
+              blueprint: { ...prev.blueprint, coverImageUrl: ref },
+            }));
+            notify('Saved Book Cover art (embeds into EPUB & HTML exports)!');
+          }}
+          onRemoveCover={async () => {
+            if (story.blueprint.coverImageUrl) {
+              await media.removeMedia(story.blueprint.coverImageUrl);
+            }
+            updateStory((prev) => ({
+              ...prev,
+              blueprint: { ...prev.blueprint, coverImageUrl: undefined },
+            }));
+          }}
+          onUploadChapterIllustration={async (ch, file) => {
+            const { ref } = await media.uploadMedia(file, 'chapter', ch.id, ch.title);
+            await saveChapter({
+              ...ch,
+              illustrationUrl: ref,
+              illustrationCaption: ch.illustrationCaption || `Illustration — ${ch.title}`,
+              updatedAt: new Date().toISOString(),
+            });
+            notify(`Attached illustration to "${ch.title}"!`);
+          }}
+          onRemoveChapterIllustration={async (ch) => {
+            if (ch.illustrationUrl) {
+              await media.removeMedia(ch.illustrationUrl);
+            }
+            await saveChapter({
+              ...ch,
+              illustrationUrl: undefined,
+              illustrationCaption: undefined,
+              updatedAt: new Date().toISOString(),
+            });
+          }}
           onSaveChapter={saveChapter}
           onDeleteChapter={deleteChapter}
         />

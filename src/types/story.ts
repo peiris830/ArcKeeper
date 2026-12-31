@@ -162,6 +162,8 @@ export interface BookChapter {
   plotDirection: PlotDirection;
   routeLabel?: string;
   divergenceNote?: string;
+  illustrationUrl?: string;
+  illustrationCaption?: string;
   content: string;
   createdAt: string;
   updatedAt: string;

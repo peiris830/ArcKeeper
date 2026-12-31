@@ -1,6 +1,7 @@
 import {
   BookMarked,
   Bookmark,
+  Camera,
   Flag,
   HeartHandshake,
   Layers,
@@ -12,6 +13,7 @@ import {
   Sparkles,
   Tag,
   Trash2,
+  X,
 } from 'lucide-react';
 import { useState } from 'react';
 import {
@@ -35,13 +37,22 @@ import { RelationshipGraphPanel } from './RelationshipGraphPanel';
 interface CodexRelationsTabProps {
   story: Story;
   onChange: (updater: (prev: Story) => Story) => void;
+  resolveMediaSrc?: (ref?: string | null) => string | null;
+  onUploadPortrait?: (charId: string, file: File) => Promise<void>;
+  onRemovePortrait?: (charId: string, oldRef?: string) => Promise<void>;
 }
 
 type SubView = 'characters' | 'graph' | 'factions' | 'codex' | 'memories';
 
 const CODEX_CATEGORIES: CodexCategory[] = ALL_CODEX_CATEGORIES;
 
-export function CodexRelationsTab({ story, onChange }: CodexRelationsTabProps) {
+export function CodexRelationsTab({
+  story,
+  onChange,
+  resolveMediaSrc,
+  onUploadPortrait,
+  onRemovePortrait,
+}: CodexRelationsTabProps) {
   const [subView, setSubView] = useState<SubView>('characters');
   const [codexSearch, setCodexSearch] = useState('');
   const [codexCategory, setCodexCategory] = useState<'All' | CodexCategory>('All');
@@ -284,6 +295,7 @@ export function CodexRelationsTab({ story, onChange }: CodexRelationsTabProps) {
       {subView === 'graph' && (
         <RelationshipGraphPanel
           story={story}
+          resolveMediaSrc={resolveMediaSrc}
           onUpdateCharacter={updateChar}
           onUpdateFaction={updateFaction}
           onJumpToCharacterCards={() => setSubView('characters')}
@@ -302,6 +314,7 @@ export function CodexRelationsTab({ story, onChange }: CodexRelationsTabProps) {
             story.characters.map((ch) => {
               const tier = getAffinityTier(ch.affinity);
               const meterPct = Math.round(((ch.affinity + 100) / 200) * 100);
+              const portraitSrc = resolveMediaSrc?.(ch.avatarUrl) ?? null;
               const initials = ch.name
                 .split(' ')
                 .map((w) => w[0])
@@ -316,8 +329,46 @@ export function CodexRelationsTab({ story, onChange }: CodexRelationsTabProps) {
                 >
                   <div className="flex items-start justify-between gap-2.5">
                     <div className="flex min-w-0 flex-1 items-start gap-3">
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-100 to-sky-100 font-display text-sm font-bold text-indigo-700 ring-1 ring-indigo-200/70 sm:h-11 sm:w-11">
-                        {initials || '?'}
+                      <div className="group relative shrink-0">
+                        <label
+                          title="Upload character portrait (stored locally in browser)"
+                          className="relative flex h-12 w-12 cursor-pointer items-center justify-center overflow-hidden rounded-2xl bg-gradient-to-br from-indigo-100 to-sky-100 font-display text-sm font-bold text-indigo-700 ring-1 ring-indigo-200/70 transition hover:ring-indigo-400 sm:h-14 sm:w-14"
+                        >
+                          {portraitSrc ? (
+                            <img
+                              src={portraitSrc}
+                              alt={ch.name}
+                              className="h-full w-full object-cover"
+                            />
+                          ) : (
+                            <span>{initials || '?'}</span>
+                          )}
+                          <span className="absolute inset-0 flex items-center justify-center bg-slate-900/50 text-white opacity-0 transition group-hover:opacity-100">
+                            <Camera className="h-4 w-4" />
+                          </span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              if (file && onUploadPortrait) {
+                                void onUploadPortrait(ch.id, file);
+                              }
+                              e.target.value = '';
+                            }}
+                          />
+                        </label>
+                        {portraitSrc && onRemovePortrait && (
+                          <button
+                            type="button"
+                            onClick={() => void onRemovePortrait(ch.id, ch.avatarUrl)}
+                            title="Remove portrait"
+                            className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-rose-600 text-white shadow-xs hover:bg-rose-700"
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        )}
                       </div>
                       <div className="min-w-0 flex-1">
                         <input

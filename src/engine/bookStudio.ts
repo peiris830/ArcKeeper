@@ -1,3 +1,4 @@
+import { dataUrlToBinary, resolveMediaDataUrl } from '../storage/mediaVault';
 import {
   createId,
   getAffinityTier,
@@ -7,7 +8,7 @@ import {
   type PlotDirection,
   type Story,
 } from '../types/story';
-import { generateEpubBlob, type EpubChapterInput } from './epubBuilder';
+import { generateEpubBlob, type EpubChapterInput, type EpubImageInput } from './epubBuilder';
 
 export type BookGenerationScope = 'single-chapter' | 'whole-book' | 'multi-volume';
 
@@ -758,12 +759,52 @@ function triggerDownload(blob: Blob, filename: string): void {
   URL.revokeObjectURL(url);
 }
 
-export function exportBookAsEpub(
+async function resolveChaptersWithMedia(
   story: Story,
   episodes: EpisodeRecord[],
   options: ExportBookOptions
-): void {
-  const chapters = buildBookChaptersForExport(story, episodes, options);
+): Promise<{
+  chapters: EpubChapterInput[];
+  coverDataUrl: string | null;
+  coverImage?: EpubImageInput;
+}> {
+  const baseChapters = buildBookChaptersForExport(story, episodes, options);
+  const allChapters = options.chaptersOverride ?? story.bookChapters ?? [];
+  const chById = new Map(allChapters.map((c) => [c.id, c]));
+  const epById = new Map(episodes.map((e) => [e.id, e]));
+
+  const coverDataUrl = await resolveMediaDataUrl(story.blueprint.coverImageUrl);
+  const coverBin = coverDataUrl ? dataUrlToBinary(coverDataUrl) : null;
+  const coverImage: EpubImageInput | undefined = coverBin
+    ? { bytes: coverBin.bytes, mimeType: coverBin.mimeType, ext: coverBin.ext }
+    : undefined;
+
+  const enriched: EpubChapterInput[] = [];
+  for (const ch of baseChapters) {
+    const bookCh = chById.get(ch.id);
+    const epRec = epById.get(ch.id);
+    const ref = bookCh?.illustrationUrl ?? epRec?.sceneImageUrl;
+    const caption = bookCh?.illustrationCaption || (epRec?.sceneImageUrl ? `Episode ${epRec.episodeNumber}: ${epRec.title}` : undefined);
+    const dataUrl = await resolveMediaDataUrl(ref);
+    const bin = dataUrl ? dataUrlToBinary(dataUrl) : null;
+    enriched.push({
+      ...ch,
+      imageDataUrl: dataUrl ?? undefined,
+      image: bin
+        ? { bytes: bin.bytes, mimeType: bin.mimeType, ext: bin.ext, caption }
+        : undefined,
+    });
+  }
+
+  return { chapters: enriched, coverDataUrl, coverImage };
+}
+
+export async function exportBookAsEpub(
+  story: Story,
+  episodes: EpisodeRecord[],
+  options: ExportBookOptions
+): Promise<void> {
+  const { chapters, coverImage } = await resolveChaptersWithMedia(story, episodes, options);
   const volSuffix =
     options.volumeFilter && options.volumeFilter !== 'all'
       ? ` — Volume ${options.volumeFilter}`
@@ -775,6 +816,7 @@ export function exportBookAsEpub(
     author: options.authorName?.trim() || `${story.protagonist.name} / ArcKeeper Studio`,
     language: 'en',
     description: story.blueprint.premise,
+    coverImage,
     chapters,
   });
   triggerDownload(blob, `${safeFileSlug(story.blueprint.title, options.volumeFilter)}.epub`);
@@ -839,13 +881,13 @@ function bodyToHtml(text: string): string {
     .join('\n');
 }
 
-function buildStandaloneBookHtml(
+async function buildStandaloneBookHtml(
   story: Story,
   episodes: EpisodeRecord[],
   options: ExportBookOptions,
   autoPrint: boolean
-): string {
-  const chapters = buildBookChaptersForExport(story, episodes, options);
+): Promise<string> {
+  const { chapters, coverDataUrl } = await resolveChaptersWithMedia(story, episodes, options);
   const volSuffix =
     options.volumeFilter && options.volumeFilter !== 'all'
       ? ` — Volume ${options.volumeFilter}`
@@ -861,6 +903,13 @@ function buildStandaloneBookHtml(
       <section class="chapter" id="ch-${idx + 1}">
         <h2>${escapeHtml(c.title)}</h2>
         ${c.subtitle ? `<p class="ch-sub">${escapeHtml(c.subtitle)}</p>` : ''}
+        ${
+          c.imageDataUrl
+            ? `<figure class="plate"><img src="${c.imageDataUrl}" alt="${escapeHtml(c.image?.caption || c.title)}" />${
+                c.image?.caption ? `<figcaption>${escapeHtml(c.image.caption)}</figcaption>` : ''
+              }</figure>`
+            : ''
+        }
         <div class="prose">${bodyToHtml(c.bodyText)}</div>
       </section>`
     )
@@ -894,6 +943,10 @@ function buildStandaloneBookHtml(
     .ch-sub { margin: 0 0 22px; color: var(--muted); font-family: system-ui, sans-serif; font-size: 12px; }
     .prose p { margin: 0 0 1.05em; font-size: 16.5px; }
     .prose hr { border: 0; border-top: 1px solid var(--border); width: 35%; margin: 28px auto; }
+    .cover-img { max-width: 340px; width: 100%; border-radius: 14px; margin: 0 auto 22px; display: block; box-shadow: 0 14px 30px rgba(15,23,42,0.14); }
+    .plate { margin: 18px 0 26px; text-align: center; }
+    .plate img { max-width: 100%; max-height: 520px; border-radius: 12px; box-shadow: 0 8px 24px rgba(15,23,42,0.08); }
+    .plate figcaption { margin-top: 8px; font-family: system-ui, sans-serif; font-size: 12px; font-style: italic; color: var(--muted); }
     @media (max-width: 640px) { .book { margin: 12px; padding: 28px 22px; } }
     @media print {
       .toolbar { display: none !important; }
@@ -914,6 +967,7 @@ function buildStandaloneBookHtml(
   </div>
   <main class="book">
     <header class="cover">
+      ${coverDataUrl ? `<img class="cover-img" src="${coverDataUrl}" alt="${escapeHtml(fullTitle)} Cover" />` : ''}
       <div class="genre">${escapeHtml(story.blueprint.genre)}</div>
       <h1>${escapeHtml(fullTitle)}</h1>
       <p class="premise">${escapeHtml(story.blueprint.premise)}</p>
@@ -929,25 +983,25 @@ function buildStandaloneBookHtml(
 </html>`;
 }
 
-export function exportBookAsHtml(
+export async function exportBookAsHtml(
   story: Story,
   episodes: EpisodeRecord[],
   options: ExportBookOptions
-): void {
-  const html = buildStandaloneBookHtml(story, episodes, options, false);
+): Promise<void> {
+  const html = await buildStandaloneBookHtml(story, episodes, options, false);
   const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
   triggerDownload(blob, `${safeFileSlug(story.blueprint.title, options.volumeFilter)}-book.html`);
 }
 
-export function openPrintableBookPdf(
+export async function openPrintableBookPdf(
   story: Story,
   episodes: EpisodeRecord[],
   options: ExportBookOptions
-): void {
-  const html = buildStandaloneBookHtml(story, episodes, options, true);
+): Promise<void> {
+  const html = await buildStandaloneBookHtml(story, episodes, options, true);
   const win = window.open('', '_blank');
   if (!win) {
-    exportBookAsHtml(story, episodes, options);
+    await exportBookAsHtml(story, episodes, options);
     return;
   }
   win.document.open();

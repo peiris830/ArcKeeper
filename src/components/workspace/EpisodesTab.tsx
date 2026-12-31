@@ -6,21 +6,30 @@ import {
   Code2,
   GitBranch,
   History,
+  ImagePlus,
   Plus,
   RotateCcw,
   Save,
   Trash2,
 } from 'lucide-react';
 import { useState } from 'react';
+import type { MediaAsset } from '../../storage/mediaVault';
 import type { SnapshotRecord } from '../../types/snapshot';
 import { createId, type EpisodeRecord, type Story } from '../../types/story';
 import { WorkspaceMultiversePanel } from './MultiverseTreePanel';
+import { SceneGalleryPanel } from './SceneGalleryPanel';
 
 interface EpisodesTabProps {
   story: Story;
   allStories: Story[];
   episodes: EpisodeRecord[];
   snapshots: SnapshotRecord[];
+  mediaAssets?: MediaAsset[];
+  resolveMediaSrc?: (ref?: string | null) => string | null;
+  onUploadSceneAsset?: (file: File) => Promise<void>;
+  onUploadEpisodeImage?: (ep: EpisodeRecord, file: File) => Promise<void>;
+  onDeleteMediaAsset?: (assetId: string) => Promise<void>;
+  onSetStoryCover?: (vaultRef: string) => void;
   onOpenStory: (storyId: string) => void;
   onSaveEpisode: (ep: EpisodeRecord) => Promise<void>;
   onDeleteEpisode: (id: string) => Promise<void>;
@@ -35,6 +44,12 @@ export function EpisodesTab({
   allStories,
   episodes,
   snapshots,
+  mediaAssets = [],
+  resolveMediaSrc,
+  onUploadSceneAsset,
+  onUploadEpisodeImage,
+  onDeleteMediaAsset,
+  onSetStoryCover,
   onOpenStory,
   onSaveEpisode,
   onDeleteEpisode,
@@ -89,6 +104,17 @@ export function EpisodesTab({
         onBranchSnapshot={onBranchSnapshot}
       />
 
+      {/* Local Scene & Reference Art Vault */}
+      {onUploadSceneAsset && onDeleteMediaAsset && onSetStoryCover && (
+        <SceneGalleryPanel
+          story={story}
+          assets={mediaAssets}
+          onUploadScene={onUploadSceneAsset}
+          onDeleteAsset={onDeleteMediaAsset}
+          onSetAsBookCover={onSetStoryCover}
+        />
+      )}
+
       <div className="grid gap-5 sm:gap-6 lg:grid-cols-12">
       {/* Left: Episode Archive (7 cols) */}
       <section className="min-w-0 space-y-4 lg:col-span-7">
@@ -135,14 +161,48 @@ export function EpisodesTab({
                         className="min-w-0 flex-1 rounded-lg font-display text-base font-bold text-slate-900 focus:bg-[#FAF9F6] focus:outline-none"
                       />
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => void onDeleteEpisode(ep.id)}
-                      className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
+                    <div className="flex items-center gap-1">
+                      {onUploadEpisodeImage && (
+                        <label
+                          title="Attach Episode Scene Illustration"
+                          className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-stone-200 bg-[#FAF9F6] px-2 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-50"
+                        >
+                          <ImagePlus className="h-3.5 w-3.5" />
+                          <span className="hidden sm:inline">Scene Art</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              if (file) void onUploadEpisodeImage(ep, file);
+                              e.target.value = '';
+                            }}
+                          />
+                        </label>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => void onDeleteEpisode(ep.id)}
+                        className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
                   </div>
+
+                  {(() => {
+                    const epImg = resolveMediaSrc?.(ep.sceneImageUrl);
+                    return epImg ? (
+                      <div className="mt-3 overflow-hidden rounded-2xl border border-stone-200 bg-[#FAF9F6]">
+                        <img
+                          src={epImg}
+                          alt={`Episode ${ep.episodeNumber} scene`}
+                          className="max-h-64 w-full object-cover"
+                        />
+                      </div>
+                    ) : null;
+                  })()}
 
                   <label className="mt-3 block">
                     <span className="text-[11px] font-semibold text-slate-500">Episode Recap</span>

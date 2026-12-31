@@ -3,11 +3,20 @@
  * Produces valid .epub e-books readable in Apple Books, Kindle, Calibre, Kobo, and Google Play Books.
  */
 
+export interface EpubImageInput {
+  bytes: Uint8Array;
+  mimeType: string;
+  ext: string;
+  caption?: string;
+}
+
 export interface EpubChapterInput {
   id: string;
   title: string;
   subtitle?: string;
   bodyText: string;
+  image?: EpubImageInput;
+  imageDataUrl?: string;
 }
 
 export interface EpubBookInput {
@@ -17,6 +26,7 @@ export interface EpubBookInput {
   author: string;
   language?: string;
   description?: string;
+  coverImage?: EpubImageInput;
   chapters: EpubChapterInput[];
 }
 
@@ -215,7 +225,43 @@ hr {
   border-top: 1px solid #cbd5e1;
   margin: 1.5em auto;
   width: 40%;
+}
+.cover-art {
+  max-width: 78%;
+  max-height: 460px;
+  border-radius: 10px;
+  margin: 0 auto 1.4em auto;
+  display: block;
+}
+.chapter-plate {
+  margin: 1.1em 0 1.6em 0;
+  text-align: center;
+}
+.chapter-plate img {
+  max-width: 100%;
+  max-height: 440px;
+  border-radius: 8px;
+}
+.chapter-plate figcaption {
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 0.82em;
+  color: #64748b;
+  margin-top: 0.45em;
+  font-style: italic;
 }`;
+
+  const imageEntries: { id: string; href: string; mimeType: string; bytes: Uint8Array; isCover?: boolean }[] = [];
+  let coverHref: string | null = null;
+  if (book.coverImage) {
+    coverHref = `images/cover.${book.coverImage.ext}`;
+    imageEntries.push({
+      id: 'cover-image',
+      href: coverHref,
+      mimeType: book.coverImage.mimeType,
+      bytes: book.coverImage.bytes,
+      isCover: true,
+    });
+  }
 
   const titleXhtml = `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE html>
@@ -226,6 +272,7 @@ hr {
 </head>
 <body>
   <div class="title-page">
+    ${coverHref ? `<img class="cover-art" src="${coverHref}" alt="${escapeXml(book.title)} Cover" />` : ''}
     <h1>${escapeXml(book.title)}</h1>
     ${book.subtitle ? `<p class="subtitle">${escapeXml(book.subtitle)}</p>` : ''}
     <p class="author">By ${escapeXml(book.author)}</p>
@@ -236,6 +283,22 @@ hr {
 
   const chapterFiles = book.chapters.map((ch, idx) => {
     const fileName = `chapter-${String(idx + 1).padStart(2, '0')}.xhtml`;
+    let plateHtml = '';
+    if (ch.image) {
+      const imgHref = `images/ch-${String(idx + 1).padStart(2, '0')}.${ch.image.ext}`;
+      imageEntries.push({
+        id: `img_ch_${idx + 1}`,
+        href: imgHref,
+        mimeType: ch.image.mimeType,
+        bytes: ch.image.bytes,
+      });
+      plateHtml = `
+  <figure class="chapter-plate">
+    <img src="${imgHref}" alt="${escapeXml(ch.image.caption || ch.title)}" />
+    ${ch.image.caption ? `<figcaption>${escapeXml(ch.image.caption)}</figcaption>` : ''}
+  </figure>`;
+    }
+
     const xhtml = `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE html>
 <html xmlns="http://www.w3.org/1999/xhtml" xml:lang="${escapeXml(lang)}">
@@ -245,7 +308,7 @@ hr {
 </head>
 <body>
   <h1>${escapeXml(ch.title)}</h1>
-  ${ch.subtitle ? `<p class="chapter-sub">${escapeXml(ch.subtitle)}</p>` : ''}
+  ${ch.subtitle ? `<p class="chapter-sub">${escapeXml(ch.subtitle)}</p>` : ''}${plateHtml}
   ${textToXhtmlParagraphs(ch.bodyText)}
 </body>
 </html>`;
@@ -278,6 +341,12 @@ hr {
     `<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>`,
     `<item id="css" href="styles.css" media-type="text/css"/>`,
     `<item id="title" href="title.xhtml" media-type="application/xhtml+xml"/>`,
+    ...imageEntries.map(
+      (img) =>
+        `<item id="${img.id}" href="${img.href}" media-type="${img.mimeType}"${
+          img.isCover ? ' properties="cover-image"' : ''
+        }/>`
+    ),
     ...chapterFiles.map(
       (c) => `<item id="${c.id}" href="${c.fileName}" media-type="application/xhtml+xml"/>`
     ),
@@ -313,6 +382,10 @@ hr {
     { name: 'OEBPS/nav.xhtml', data: encoder.encode(navXhtml) },
     { name: 'OEBPS/styles.css', data: encoder.encode(stylesCss) },
     { name: 'OEBPS/title.xhtml', data: encoder.encode(titleXhtml) },
+    ...imageEntries.map((img) => ({
+      name: `OEBPS/${img.href}`,
+      data: img.bytes,
+    })),
     ...chapterFiles.map((c) => ({
       name: `OEBPS/${c.fileName}`,
       data: encoder.encode(c.xhtml),
