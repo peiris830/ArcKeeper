@@ -11,6 +11,7 @@ import {
   FileCode2,
   FileText,
   GitBranch,
+  Headphones,
   Image,
   ImagePlus,
   Layers,
@@ -52,6 +53,7 @@ import type {
   PlotDirection,
   Story,
 } from '../../types/story';
+import { BookReaderModal } from '../modals/BookReaderModal';
 import { CoverDesignerModal } from '../modals/CoverDesignerModal';
 import { MangaStudioPanel } from './MangaStudioPanel';
 
@@ -86,6 +88,9 @@ export function BookStudioTab({
 }: BookStudioTabProps) {
   const [studioMode, setStudioMode] = useState<'prose' | 'manga'>('prose');
   const [showCoverDesigner, setShowCoverDesigner] = useState(false);
+  const [readerInitialChapterId, setReaderInitialChapterId] = useState<string | null | undefined>(
+    undefined
+  );
 
   const availableVolumes = useMemo(() => {
     const set = new Set<number>(chapters.map((c) => c.volumeNumber ?? 1));
@@ -1018,14 +1023,24 @@ export function BookStudioTab({
               &amp; <code className="font-mono">## Path</code> headings!).
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => setShowAddChapter((v) => !v)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            {showAddChapter ? 'Cancel' : 'Paste / Bulk Import Chapters'}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setReaderInitialChapterId(null)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
+            >
+              <Headphones className="h-3.5 w-3.5" />
+              Cozy Reader &amp; Audiobook
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowAddChapter((v) => !v)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              {showAddChapter ? 'Cancel' : 'Paste / Bulk Import Chapters'}
+            </button>
+          </div>
         </div>
 
         {importNotice && (
@@ -1132,7 +1147,16 @@ export function BookStudioTab({
                         {wordCount.toLocaleString()} words
                       </span>
                     </div>
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setReaderInitialChapterId(ch.id)}
+                        title="Open this chapter in Cozy Reader & Audiobook Mode"
+                        className="inline-flex items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50/70 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 transition hover:bg-indigo-600 hover:text-white"
+                      >
+                        <Headphones className="h-3.5 w-3.5" />
+                        Read / Listen
+                      </button>
                       {onUploadChapterIllustration && (
                         <label
                           title="Attach Light-Novel illustration plate (auto-embeds in EPUB & HTML)"
@@ -1351,6 +1375,18 @@ export function BookStudioTab({
           defaultVolumeLabel={volumeFilter === 'all' ? 'VOL. 01' : `VOL. 0${volumeFilter}`}
           onSaveCoverDataUrl={onSaveDesignedCover}
           onClose={() => setShowCoverDesigner(false)}
+        />
+      )}
+
+      {/* Cozy In-App Book Reader & Free Audiobook Modal */}
+      {readerInitialChapterId !== undefined && (
+        <BookReaderModal
+          story={story}
+          chapters={chapters}
+          episodes={episodes}
+          initialChapterId={readerInitialChapterId}
+          resolveMediaSrc={resolveMediaSrc}
+          onClose={() => setReaderInitialChapterId(undefined)}
         />
       )}
     </div>
