@@ -1,8 +1,10 @@
 import {
+  AlertTriangle,
   BookCopy,
   BookDown,
   BookOpenText,
   Check,
+  CheckCircle2,
   ChevronDown,
   ChevronUp,
   Copy,
@@ -14,6 +16,7 @@ import {
   Plus,
   Printer,
   Sparkles,
+  SpellCheck2,
   Trash2,
   Wand2,
 } from 'lucide-react';
@@ -32,6 +35,13 @@ import {
   type ExportBookOptions,
 } from '../../engine/bookStudio';
 import { estimateTokens } from '../../engine/promptCompiler';
+import {
+  analyzeChapterProse,
+  autoPolishTypography,
+  compileChapterProofreadPrompt,
+  EDITORIAL_PASS_MODES,
+  type EditorialPassMode,
+} from '../../engine/proofreader';
 import type {
   BookChapter,
   BookFormat,
@@ -83,6 +93,13 @@ export function BookStudioTab({
   const [chapterGoal, setChapterGoal] = useState('');
   const [continuityBridge, setContinuityBridge] = useState('');
 
+  // Per-chapter Editorial & Proofreader Inspector state
+  const [proofreadChapterId, setProofreadChapterId] = useState<string | null>(null);
+  const [editorialPassMode, setEditorialPassMode] = useState<EditorialPassMode>(
+    'pro-polish-imagination'
+  );
+  const [copiedEditorChId, setCopiedEditorChId] = useState<string | null>(null);
+
   // Prompt queue UI state
   const [copiedPartIdx, setCopiedPartIdx] = useState<number | null>(null);
   const [completedParts, setCompletedParts] = useState<Record<number, boolean>>({});
@@ -123,6 +140,7 @@ export function BookStudioTab({
         chapterGoal,
         continuityBridge,
         existingChaptersOverride: chapters,
+        editorialQualityPass: true,
       }),
     [
       story,
@@ -484,16 +502,28 @@ export function BookStudioTab({
             </label>
           </div>
 
-          {/* Live Estimated Book Page Count Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-100 bg-indigo-50/50 px-3.5 py-2 text-xs text-indigo-900">
-            <span className="font-semibold">
-              Estimated Length: ~{plannedBookEstimate.totalWords.toLocaleString()} words (
-              {plannedBookEstimate.chTotal} chapter{plannedBookEstimate.chTotal > 1 ? 's' : ''})
-            </span>
-            <span className="font-mono text-[11px] font-bold text-indigo-700">
-              ≈ {plannedBookEstimate.lnPages} Light-Novel pages · ≈ {plannedBookEstimate.novelPages}{' '}
-              Paperback pages
-            </span>
+          {/* Live Estimated Book Page Count Bar + Editorial Quality Standard Toggle */}
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-100 bg-indigo-50/50 px-3.5 py-2 text-xs text-indigo-900">
+              <span className="font-semibold">
+                Estimated Length: ~{plannedBookEstimate.totalWords.toLocaleString()} words (
+                {plannedBookEstimate.chTotal} chapter{plannedBookEstimate.chTotal > 1 ? 's' : ''})
+              </span>
+              <span className="font-mono text-[11px] font-bold text-indigo-700">
+                ≈ {plannedBookEstimate.lnPages} Light-Novel pages · ≈{' '}
+                {plannedBookEstimate.novelPages} Paperback pages
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200/80 bg-emerald-50/40 px-3.5 py-2 text-xs">
+              <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-900">
+                <SpellCheck2 className="h-4 w-4 shrink-0 text-emerald-600" />
+                Pro Proofreading &amp; Imaginative Craft Standard Active Across All Formats
+              </span>
+              <span className="rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
+                Always On
+              </span>
+            </div>
           </div>
 
           {/* Alternate Paths / Multiple Endings Builder (for Whole Book & Multi-Volume) */}
@@ -987,6 +1017,9 @@ export function BookStudioTab({
           <div className="space-y-4">
             {chapters.map((ch) => {
               const wordCount = ch.content.trim() ? ch.content.trim().split(/\s+/).length : 0;
+              const isInspecting = proofreadChapterId === ch.id;
+              const report = isInspecting ? analyzeChapterProse(ch.content) : null;
+
               return (
                 <article
                   key={ch.id}
@@ -1015,18 +1048,143 @@ export function BookStudioTab({
                         {wordCount.toLocaleString()} words
                       </span>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => deleteChapter(ch.id)}
-                      className="rounded-lg p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setProofreadChapterId(isInspecting ? null : ch.id)}
+                        className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1 text-[11px] font-semibold transition ${
+                          isInspecting
+                            ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
+                            : 'border-stone-200 bg-white text-slate-700 hover:border-emerald-300 hover:bg-emerald-50/50 hover:text-emerald-700'
+                        }`}
+                      >
+                        <SpellCheck2 className="h-3.5 w-3.5" />
+                        Proofread &amp; Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => deleteChapter(ch.id)}
+                        className="rounded-lg p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
                   </div>
 
                   {ch.divergenceNote && (
                     <div className="mt-1.5 text-[11px] font-medium text-sky-700">
                       Divergence / Focus: {ch.divergenceNote}
+                    </div>
+                  )}
+
+                  {/* Editorial & Proofreader Inspector Drawer */}
+                  {isInspecting && report && (
+                    <div className="mt-3 space-y-3 rounded-2xl border border-emerald-200/80 bg-white p-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                          <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 font-bold text-emerald-700">
+                            {report.pacingLabel}
+                          </span>
+                          <span className="font-medium text-slate-600">
+                            {report.readingMinutes} min read · {report.paragraphs} paragraphs · avg{' '}
+                            {report.avgWordsPerSentence} w/sentence · {report.dialoguePct}% dialogue
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const polished = autoPolishTypography(ch.content);
+                            updateChapter(ch, { content: polished });
+                            setImportNotice(
+                              `Auto-polished spacing, em-dashes, and duplicate words in "${ch.title}"!`
+                            );
+                            window.setTimeout(() => setImportNotice(null), 2600);
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700"
+                        >
+                          <Sparkles className="h-3 w-3" />
+                          Auto-Polish Typography
+                        </button>
+                      </div>
+
+                      {report.issues.length === 0 ? (
+                        <div className="flex items-center gap-1.5 rounded-xl bg-emerald-50/70 px-3 py-2 text-xs font-medium text-emerald-800">
+                          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+                          Clean bill of health! Zero duplicate words, balanced quotes, and crisp
+                          web-novel paragraph sizing.
+                        </div>
+                      ) : (
+                        <ul className="space-y-1.5">
+                          {report.issues.map((issue, idx) => (
+                            <li
+                              key={idx}
+                              className={`flex items-start gap-2 rounded-xl px-3 py-1.5 text-xs ${
+                                issue.severity === 'warn'
+                                  ? 'bg-amber-50 text-amber-900'
+                                  : 'bg-sky-50/70 text-slate-700'
+                              }`}
+                            >
+                              <AlertTriangle
+                                className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${
+                                  issue.severity === 'warn' ? 'text-amber-600' : 'text-sky-600'
+                                }`}
+                              />
+                              <span>
+                                <strong>{issue.category}:</strong> {issue.message}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+
+                      {/* 1-Click AI Senior Editor & Proofreader Prompt */}
+                      <div className="flex flex-col gap-2 border-t border-stone-100 pt-3 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-[11px] font-bold text-slate-600">
+                            AI Editor Pass:
+                          </span>
+                          <select
+                            value={editorialPassMode}
+                            onChange={(e) =>
+                              setEditorialPassMode(e.target.value as EditorialPassMode)
+                            }
+                            className="rounded-lg border border-stone-200 bg-[#FAF9F6] px-2.5 py-1 text-xs font-semibold text-slate-800"
+                          >
+                            {EDITORIAL_PASS_MODES.map((m) => (
+                              <option key={m.id} value={m.id}>
+                                {m.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const prompt = compileChapterProofreadPrompt(
+                              story,
+                              ch,
+                              editorialPassMode
+                            );
+                            await navigator.clipboard.writeText(prompt);
+                            setCopiedEditorChId(ch.id);
+                            window.setTimeout(() => setCopiedEditorChId(null), 2000);
+                          }}
+                          className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-semibold text-white transition ${
+                            copiedEditorChId === ch.id
+                              ? 'bg-emerald-600'
+                              : 'bg-indigo-600 hover:bg-indigo-700'
+                          }`}
+                        >
+                          {copiedEditorChId === ch.id ? (
+                            <Check className="h-3.5 w-3.5" />
+                          ) : (
+                            <Copy className="h-3.5 w-3.5" />
+                          )}
+                          {copiedEditorChId === ch.id
+                            ? 'Copied Editor Prompt!'
+                            : 'Copy AI Proofreader Prompt'}
+                        </button>
+                      </div>
                     </div>
                   )}
 

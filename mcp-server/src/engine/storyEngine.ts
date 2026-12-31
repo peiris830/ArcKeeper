@@ -643,6 +643,7 @@ export function compileMcpStoryContext(
     `> - When the player types \`/save\`, call the **\`commit_save_snapshot\`** tool directly with \`storyId: "${story.id}"\`.`,
     `> - For \`/roll\` or \`/LuckyRoll\`, call **\`roll_stat_check\`** with \`storyId: "${story.id}"\`.`,
     `> - For lore lookups, call **\`query_codex\`** with \`storyId: "${story.id}"\`.`,
+    `> - **Pro Proofreading & Imaginative Standard (Always Active):** Deliver zero-typo, publication-grade prose with tight grammar/tense consistency, vivid imaginative worldbuilding, clever character subtext, and varied sentence rhythm in every reply.`,
     '',
     `## 1. BLUEPRINT`,
     `- **Title:** ${story.blueprint.title}`,
@@ -707,6 +708,11 @@ const BOOK_FORMAT_GUIDES: Record<BookFormat, { label: string; guide: string }> =
     label: 'Light Novel Volume',
     guide:
       'Write in crisp, luminous Japanese light-novel prose: expressive dialogue, sharp inner thoughts, clean scene breaks (---), dramatic hooks, and 1–2 [ILLUSTRATION CUE: ...] moments matching the story Visual Style.',
+  },
+  'web-novel': {
+    label: 'Serialized Web Novel',
+    guide:
+      'Write in top-tier serialized Web Novel style (Royal Road / Syosetsu editorial quality): immediate opening hook, crisp 1–4 sentence paragraphs optimized for mobile/scroll reading, clean bracketed [STATUS / SYSTEM] boxes when powers trigger, snappy dialogue, and an addictive end-of-chapter cliffhanger.',
   },
   'epic-novel': {
     label: 'Epic / Literary Novel',
@@ -890,6 +896,9 @@ export function compileMcpBookAdaptationBrief(
     '',
     `## PLOT DIRECTION RULES`,
     dir.guide,
+    '',
+    `## PRO PROOFREADING & IMAGINATIVE CRAFT STANDARD (ALWAYS ACTIVE — ALL FORMATS)`,
+    `Self-edit every page/chapter/script like a senior book editor AND imaginative novelist: guarantee zero typos, strict tense consistency, flawless dialogue punctuation, no repetitive filler words ("suddenly", "very", "just", "started to"), vivid sensory invention, bold creative twists, distinct character voices from the Story Bible, and crisp readability.`,
     pathsBlock,
     '',
     `## STORY BIBLE`,
@@ -920,6 +929,62 @@ export function compileMcpBookAdaptationBrief(
     '',
     `---`,
     `**EXECUTION PLAN:** ${scopeDirective}`,
+  ].join('\n');
+}
+
+export function compileMcpProofreadBrief(
+  story: Story,
+  chapter: BookChapter,
+  mode:
+    | 'pro-polish-imagination'
+    | 'line-edit'
+    | 'copyedit-proofread'
+    | 'web-novel-pacing'
+    | 'canon-continuity'
+): string {
+  const modeGuides = {
+    'pro-polish-imagination':
+      'Act as both a meticulous senior proofreader AND an imaginative creative fiction editor across this chapter’s exact format: eliminate every typo, tense slip, punctuation error, and weak crutch word, AND elevate flat passages with inventive sensory imagery, sharper subtext, creative choreography, and vivid character voices while honoring canon.',
+    'line-edit':
+      'Act as a senior light-novel & web-novel line editor: sharpen imagery, replace weak adverbs/crutch words with vivid verbs, tighten dialogue subtext, and elevate sentence rhythm while keeping exact plot beats.',
+    'copyedit-proofread':
+      'Act as a meticulous book proofreader & copyeditor: fix every typo, grammar/tense slip, punctuation/quote error, and duplicate word without changing the author’s voice or scene structure.',
+    'web-novel-pacing':
+      'Act as a top serialized web-novel editor: break dense walls of text into crisp 1–4 sentence mobile-friendly paragraphs, sharpen the opening hook, format any [STATUS] boxes cleanly, and punch up the closing cliffhanger.',
+    'canon-continuity':
+      'Act as a continuity editor: audit every character name, speech style, affinity, ability cost, faction stance, and World Memory strictly against the Story Bible below and fix any contradictions.',
+  };
+
+  const castRef = story.characters
+    .map(
+      (c) =>
+        `- **${c.name}** (${c.role}, Affinity ${c.affinity})${
+          c.speechStyle ? ` · Voice: ${c.speechStyle}` : ''
+        }`
+    )
+    .join('\n');
+
+  return [
+    `# ARCKEEPER MCP EDITORIAL & PROOFREADER PASS — ${mode.toUpperCase()}`,
+    '',
+    `- **Story:** ${story.blueprint.title} (\`${story.id}\`)`,
+    `- **Chapter:** Vol. ${chapter.volumeNumber ?? 1} · ${
+      chapter.routeLabel ? chapter.routeLabel : `Chapter ${chapter.chapterNumber}`
+    }: **${chapter.title}**`,
+    '',
+    `## EDITORIAL INSTRUCTIONS`,
+    modeGuides[mode],
+    '',
+    `## CANON REFERENCE`,
+    `- **Protagonist:** ${story.protagonist.name} (${story.protagonist.title}, Lv. ${story.protagonist.level})`,
+    `- **Abilities:** ${story.protagonist.abilities.map((a) => `${a.name} [${a.tier}]`).join(', ') || 'None'}`,
+    ...(castRef ? [`### Cast Voices`, castRef] : []),
+    '',
+    `## CURRENT DRAFT`,
+    chapter.content,
+    '',
+    `---`,
+    `**NEXT STEP:** Provide a short 3–5 bullet Editor's Change Log, then save the fully polished chapter straight back to Firestore via **\`save_book_chapter\`** with \`storyId: "${story.id}"\`, \`volumeNumber: ${chapter.volumeNumber ?? 1}\`, \`chapterNumber: ${chapter.chapterNumber}\`, \`title: "${chapter.title}"\`, \`format: "${chapter.format}"\`, and \`plotDirection: "${chapter.plotDirection}"\`.`,
   ].join('\n');
 }
 
@@ -988,8 +1053,8 @@ export function compileMcpMangaVolumeBrief(
     '',
     `---`,
     `## 3-STAGE WORKFLOW`,
-    `1. **Turn 1 (Now):** Write the complete ${options.totalPages}-page panel-by-panel storyboard script (and optionally save the script via \`save_book_chapter\` with \`format: "manga-storyboard"\`), then generate **Image 1: Character Reference Sheet** and **Image 2: Volume ${options.volumeNumber} Cover**. Pause for user inspection.`,
-    `2. **Batch Turns:** Generate ${options.batchSize} illustrated pages per turn (Pages 1–${options.batchSize}, etc.), strictly matching the Turn 1 Character Reference Sheet.`,
+    `1. **Turn 1 (Now):** Write the complete ${options.totalPages}-page panel-by-panel storyboard script with **pro proofreading (100% typo-free speech bubbles) and imaginative manga choreography** (and optionally save the script via \`save_book_chapter\` with \`format: "manga-storyboard"\`), then generate **Image 1: Character Reference Sheet** and **Image 2: Volume ${options.volumeNumber} Cover**. Pause for user inspection.`,
+    `2. **Batch Turns:** Generate ${options.batchSize} illustrated pages per turn (Pages 1–${options.batchSize}, etc.), strictly matching the Turn 1 Character Reference Sheet with dynamic angles, imaginative visual details, and crisp typo-free speech bubbles.`,
     `3. **Final Assembly:** User can download all pages and drop them into ArcKeeper Book Studio → Illustrated Manga Studio to bundle into a \`.cbz\`, Full-Bleed Manga \`.pdf\`, or Interactive Manga Reader \`.html\`!`,
   ].join('\n');
 }

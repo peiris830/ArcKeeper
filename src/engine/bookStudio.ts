@@ -34,6 +34,13 @@ export const BOOK_FORMATS: BookFormatMeta[] = [
       'Write in crisp, luminous Japanese light-novel prose: vivid dialogue, witty internal commentary, clean scene breaks (---), dramatic chapter hooks, and 1–2 bracketed [ILLUSTRATION CUE: ...] moments matching the story’s Visual Style.',
   },
   {
+    id: 'web-novel',
+    label: 'Serialized Web Novel',
+    tagline: 'Addictive scroll-friendly pacing, crisp short paragraphs, system boxes & hooks',
+    styleGuide:
+      'Write in top-tier serialized Web Novel style (Royal Road / Syosetsu editorial quality): open immediately with a strong scene hook, use crisp 1–4 sentence paragraphs optimized for mobile/web reading, render clean bracketed [STATUS / SYSTEM] boxes when powers trigger, keep dialogue razor-sharp, and end every chapter on a compelling cliffhanger or reveal.',
+  },
+  {
     id: 'epic-novel',
     label: 'Epic / Literary Novel',
     tagline: 'Rich third-person limited prose with deep worldbuilding and atmospheric pacing',
@@ -126,6 +133,7 @@ export interface CompileBookPromptOptions {
   targetWordCount?: number;
   includeExistingChaptersContext?: boolean;
   existingChaptersOverride?: BookChapter[];
+  editorialQualityPass?: boolean;
 }
 
 export interface SeriesPromptPart {
@@ -156,6 +164,7 @@ export interface CompileSeriesQueueOptions {
   chapterGoal?: string;
   continuityBridge?: string; // User pastes previous Volume/Part handoff summary here
   existingChaptersOverride?: BookChapter[];
+  editorialQualityPass?: boolean;
 }
 
 function buildStoryBibleBlock(story: Story, episodes: EpisodeRecord[]): string {
@@ -213,6 +222,13 @@ function buildStoryBibleBlock(story: Story, episodes: EpisodeRecord[]): string {
   ].join('\n');
 }
 
+const EDITORIAL_QUALITY_DIRECTIVE = `## PRO PROOFREADING & IMAGINATIVE CRAFT STANDARD (ALWAYS ACTIVE — ALL FORMATS)
+Apply senior-editor proofreading AND imaginative creative elevation across every single page, scene, panel, or passage:
+1. **Pro Proofreading & Copyediting:** Guarantee zero typos, strict tense consistency, flawless dialogue punctuation, crisp formatting for the chosen format, and zero accidental repeated or filler crutch words ("suddenly", "very", "just", "started to", "began to").
+2. **Imaginative Storytelling & Originality:** Elevate every scene with inventive sensory detail, striking visual metaphors, clever tactical/conceptual uses of powers, surprising character chemistry, and fresh twists that richly pay off foreshadowing rather than falling back on generic clichés.
+3. **Character Voice & Canon Fidelity:** Ensure every character speaks in their distinct voice/archetype and honors their exact affinity, secrets, and personal memories from the Story Bible.
+4. **Rhythm & Readability:** Vary sentence and beat lengths for natural musicality; avoid bloated walls of text and keep transitions razor-sharp (` + '`---`' + `).`;
+
 export function compileBookAdaptationPrompt(
   story: Story,
   episodes: EpisodeRecord[],
@@ -264,6 +280,7 @@ export function compileBookAdaptationPrompt(
     '',
     `## 2. PLOT DIRECTION (${plotMeta.label.toUpperCase()})`,
     plotMeta.directionGuide,
+    ...(options.editorialQualityPass !== false ? ['', EDITORIAL_QUALITY_DIRECTIVE] : []),
     '',
     buildStoryBibleBlock(story, episodes),
     prevChaptersBlock,
@@ -314,6 +331,7 @@ export function compileBookPromptQueue(
       targetWordCount: options.wordsPerChapter,
       includeExistingChaptersContext: true,
       existingChaptersOverride: options.existingChaptersOverride,
+      editorialQualityPass: options.editorialQualityPass,
     });
     return [
       {
@@ -447,6 +465,7 @@ export function compileBookPromptQueue(
       '',
       `## PLOT DIRECTION (${plotMeta.label.toUpperCase()})`,
       plotMeta.directionGuide,
+      ...(options.editorialQualityPass !== false ? ['', EDITORIAL_QUALITY_DIRECTIVE] : []),
       pathsBlock,
       '',
       storyBible,

@@ -318,6 +318,7 @@ export function compileStoryPrompt(
     `3. **d20 Checks:** When risky or uncertain actions occur, request or resolve a \`1d20 + stat modifier\` check transparently.`,
     `4. **Compact End-of-Turn HUD:** At the end of normal narrative replies, include a sleek 2-line status footer (Location | HP | ${story.protagonist.hud.energyLabel} | Threat Level | Mood) plus 2–3 natural prompt options (while always allowing freeform action or slash commands).`,
     `5. **Strict Slash Command Compliance:** Whenever the user enters any registered slash command below (or \`[OOC: ...]\`), execute its exact behavior rule immediately.`,
+    `6. **Pro Proofreading & Imaginative Craft Standard (Always Active):** Write with senior-editor polish and bold creative imagination—zero typos, tight grammar & tense consistency, crisp dialogue punctuation, varied sentence cadence, no repetitive crutch words ("suddenly", "very", "just", "started to"), vivid sensory invention, clever character subtext, and surprising yet earned plot twists.`,
     '',
     `## 3. PROTAGONIST SHEET & LIVE HUD`,
     `- **Name:** ${story.protagonist.name} — *${story.protagonist.title}* (Level ${story.protagonist.level})`,

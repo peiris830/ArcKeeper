@@ -5,6 +5,7 @@ import {
   buildNewStoryFromInput,
   compileMcpBookAdaptationBrief,
   compileMcpMangaVolumeBrief,
+  compileMcpProofreadBrief,
   compileMcpStoryContext,
 } from '../engine/storyEngine.js';
 import type { AdminStoryRepo } from '../firebase/adminRepo.js';
@@ -33,6 +34,7 @@ const inventorySchema = z.union([
 
 const bookFormatEnum = z.enum([
   'light-novel',
+  'web-novel',
   'epic-novel',
   'anime-screenplay',
   'manga-storyboard',
@@ -51,7 +53,7 @@ const plotDirectionEnum = z.enum([
 
 /**
  * Creates an ArcKeeper McpServer instance wired to the owner's Firestore repository.
- * Registers all 14 interactive RPG, Book & Manga Studio tools.
+ * Registers all 15 interactive RPG, Book, Web-Novel Editor & Manga Studio tools.
  */
 export function createArcKeeperMcpServer(repo: AdminStoryRepo): McpServer {
   const server = new McpServer({
@@ -908,6 +910,54 @@ export function createArcKeeperMcpServer(repo: AdminStoryRepo): McpServer {
         volumeFocus,
       });
 
+      return {
+        content: [{ type: 'text', text: brief }],
+      };
+    }
+  );
+
+  // 15. proofread_book_chapter
+  server.tool(
+    'proofread_book_chapter',
+    'Fetch a drafted book/web-novel chapter together with a senior Editorial & Proofreader brief (Line Edit, Strict Copyedit/Proofread, Web-Novel Pacing & Hooks, or Canon Continuity Audit) so you can polish and save it back via save_book_chapter.',
+    {
+      storyId: z.string(),
+      chapterNumber: z.number().int().min(1),
+      volumeNumber: z.number().int().min(1).default(1),
+      mode: z
+        .enum([
+          'pro-polish-imagination',
+          'line-edit',
+          'copyedit-proofread',
+          'web-novel-pacing',
+          'canon-continuity',
+        ])
+        .default('pro-polish-imagination'),
+    },
+    async ({ storyId, chapterNumber, volumeNumber, mode }) => {
+      const story = await repo.getStory(storyId);
+      if (!story) {
+        return {
+          isError: true,
+          content: [{ type: 'text', text: `Story "${storyId}" not found.` }],
+        };
+      }
+      const chapters = await repo.listChapters(storyId);
+      const target = chapters.find(
+        (c) => (c.volumeNumber ?? 1) === volumeNumber && c.chapterNumber === chapterNumber
+      );
+      if (!target) {
+        return {
+          isError: true,
+          content: [
+            {
+              type: 'text',
+              text: `Chapter ${chapterNumber} in Volume ${volumeNumber} not found. Call list_book_chapters first.`,
+            },
+          ],
+        };
+      }
+      const brief = compileMcpProofreadBrief(story, target, mode);
       return {
         content: [{ type: 'text', text: brief }],
       };

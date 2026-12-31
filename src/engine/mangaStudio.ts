@@ -115,9 +115,10 @@ export function compileMangaMiniVolumeQueue(
       ? [`> - **Volume Focus / Arc Beats:** ${options.volumeFocus.trim()}`]
       : []),
     '',
-    `### Visual & Art Direction`,
+    `### Visual, Proofreading & Imaginative Direction`,
     `- **Story Visual Style:** ${story.blueprint.visualStyle}`,
     `- **Rendering Style:** ${finish.guide}`,
+    `- **Pro Proofreading & Imaginative Craft (Mandatory):** Invent visually unforgettable panel choreography, expressive anime micro-reactions, and imaginative background worldbuilding; proofread every single speech bubble and SFX line so all text is 100% typo-free, natural, punchy, and crystal-clear.`,
     '',
     `### Cast Visual Lock`,
     castVisuals,
@@ -159,7 +160,8 @@ export function compileMangaMiniVolumeQueue(
       `- **Art Finish:** ${finish.label} (${finish.guide})`,
       `- **Panel Flow:** ${dirLabel}`,
       `- **Character Lock:** Match faces, hair, eyes, and outfits strictly to the Turn 1 Character Reference Sheet (zero outfit drift).`,
-      `- **Speech Bubbles:** Keep dialogue crisp, well-spaced, high-contrast, and typo-free inside clean white bubbles.`,
+      `- **Speech Bubbles & Proofreading:** Proofread every speech bubble, thought box, and SFX label—keep text crisp, well-spaced, high-contrast, grammatically flawless, and 100% typo-free.`,
+      `- **Imaginative Choreography:** Use dynamic manga camera angles, expressive visual storytelling, and imaginative lighting/composition that elevates every beat.`,
       `- **Page Numbering:** Clearly label each generated image (${rangeStr}) so I can download and drop them straight into the ArcKeeper Manga Assembler.`,
       ...(isFinal
         ? [

@@ -126,6 +126,7 @@ export interface StoryBlueprint {
 
 export type BookFormat =
   | 'light-novel'
+  | 'web-novel'
   | 'epic-novel'
   | 'anime-screenplay'
   | 'manga-storyboard'
